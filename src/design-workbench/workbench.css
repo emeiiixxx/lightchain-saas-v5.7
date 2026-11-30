@@ -439,14 +439,15 @@ html:not([lang='zh-CN']) .shortcuts-panel { width: 400px; }
 .generation-record-heading-text { display: flex; min-width: 0; align-items: baseline; gap: 8px; }
 .generation-record-heading h3 { min-width: 0; margin: 0; font: inherit; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .generation-record-heading time { flex: none; color: var(--text-tertiary); white-space: nowrap; }
-.generation-record-heading .task-record-more-anchor { flex: none; }
+.generation-record-heading .task-record-more-anchor { display: inline-flex; flex: none; }
+.task-record-more-anchor > .lc-icon-button.lc-button--bare { color: var(--text-secondary); border: 0; border-radius: var(--radius-m); }
 .task-record-more-menu.element-design-menu { position: fixed; width: max-content; min-width: 160px; max-width: calc(100vw - 16px); padding: 8px; gap: 4px; margin: 0; background: var(--surface-secondary); }
 .task-record-more-menu.element-design-menu button { width: 100%; }
 .task-record-more-menu.element-design-menu button:disabled { opacity: .4; cursor: not-allowed; }
 .task-record-more-menu.element-design-menu::before { content: none; }
 .task-record-format-menu.element-design-menu { position: fixed; width: 160px; min-width: 160px; max-width: calc(100vw - 16px); padding: 8px; gap: 8px; margin: 0; background: var(--surface-secondary); }
 .task-record-format-menu.element-design-menu::before { content: none; }
-.task-record-more-anchor > .lc-icon-button[aria-expanded='true'] { background: var(--state-hover); color: var(--text-primary); }
+.task-record-more-anchor--detail > .lc-icon-button[aria-expanded='true'] { background: var(--state-hover); color: var(--text-primary); }
 .generation-record-tags { display: flex; flex-wrap: wrap; align-items: center; gap: var(--spacing-xs); }
 .generation-image-tag-chip.lc-tag-chip { padding-left: 2px; }
 .generation-record-tag { display: inline-flex; align-items: center; gap: var(--spacing-xs); min-height: var(--height-xl); padding: 2px var(--spacing-xs); border-radius: 6px; background: var(--state-hover); color: var(--text-secondary); font-size: 12px; line-height: 20px; font-weight: 500; }
