@@ -1,0 +1,25 @@
+/* Lightchain 5.1 Beta Button variants 141:1792, 141:1810 and 141:1828. */
+[data-theme='dark'] { --brand-secondary-disabled: #3d484b; }
+[data-theme='light'] { --brand-secondary-disabled: #a0a9ab; }
+
+.lc-button--primary:disabled,
+.lc-button--secondary:disabled,
+.lc-button--outline:disabled {
+  opacity: .65;
+}
+
+.lc-button--primary:disabled {
+  background: var(--brand-primary-disabled);
+  color: var(--text-on-brand-disabled);
+}
+
+.lc-button--secondary:disabled {
+  background: var(--brand-secondary-disabled);
+  color: var(--text-disabled);
+}
+
+.lc-button--outline:disabled {
+  background: var(--control-fill-disabled);
+  border-color: var(--border-weak);
+  color: var(--text-disabled);
+}

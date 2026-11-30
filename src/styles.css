@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @import "./tokens.css";
+@import "./components/button-disabled.css";
 @import "./motion.css";
 @import "./asset-picker.css";
 @import "./canvas-selection.css";
@@ -66,7 +67,6 @@ button:disabled { cursor: not-allowed; color: var(--text-disabled); }
 .lc-button--secondary:hover:not(:disabled) { background: var(--brand-secondary-hover); color: var(--text-primary); }
 .lc-button--primary { background: var(--brand-primary); color: var(--text-on-brand-black); }
 .lc-button--primary:hover:not(:disabled) { background: var(--brand-primary-hover); }
-.lc-button--primary:disabled { background: var(--state-default); color: var(--text-disabled); }
 /* The library defines default/hover/disabled; retain hover on pointer press. */
 .divider { display: block; width: 100%; height: 1px; background: var(--border-weak); flex-shrink: 0; }
 .divider--vertical { width: 1px; height: 24px; }

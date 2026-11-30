@@ -1,4 +1,5 @@
 @import 'tailwindcss';
+@import '../components/button-disabled.css';
 
 @theme inline {
   --font-sans: 'Noto Sans SC Variable', 'Noto Sans SC', sans-serif;
