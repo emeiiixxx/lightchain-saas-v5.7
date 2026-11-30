@@ -5,7 +5,7 @@ export type CropPreset = {
 export type CustomCropPreset = CropPreset & { outputWidth: number; outputHeight: number };
 
 export const FREE_CROP_PRESET: CropPreset = { id: 'free', label: '自由', ratio: null };
-export const MAX_CUSTOM_CROP_PRESETS = 5;
+export const MAX_CUSTOM_CROP_PRESETS = 20;
 export const MIN_CUSTOM_CROP_PRESET_EDGE = 100;
 // Custom presets also validate the crop encoder's total-pixel limit before saving.
 export const DEMO_MAX_CUSTOM_CROP_PRESET_EDGE = 10000;

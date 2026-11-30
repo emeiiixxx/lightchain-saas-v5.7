@@ -30,6 +30,7 @@ type Props = {
   onChange: (value: string) => void;
   onAddPrompt: () => void;
   onCreateCategory: (name: string) => Promise<PromptCategoryCreateResult>;
+  onCategoryCreated: (category: string) => void;
   onOpenManageCategories: () => void;
   onManageCategories: (changes: PromptCategoryDraftChanges) => Promise<PromptStoreResult>;
   query: string;
@@ -37,7 +38,7 @@ type Props = {
 };
 
 // Figma 413:34730 and 434:38658. Shared by both workspaces.
-export function PromptLibraryNavigation({ categories, categoryIdentities, value, locale, disabled, addingPromptDisabled, batchActive = false, batchEntryDisabled, onStartBatch, onChange, onAddPrompt, onCreateCategory, onOpenManageCategories, onManageCategories, query, onQueryChange }: Props) {
+export function PromptLibraryNavigation({ categories, categoryIdentities, value, locale, disabled, addingPromptDisabled, batchActive = false, batchEntryDisabled, onStartBatch, onChange, onAddPrompt, onCreateCategory, onCategoryCreated, onOpenManageCategories, onManageCategories, query, onQueryChange }: Props) {
   const t = copy[locale];
   const c = promptCategoryCopy[locale];
   const [adding, setAdding] = useState(false);
@@ -68,7 +69,7 @@ export function PromptLibraryNavigation({ categories, categoryIdentities, value,
       </div></div>
     </header>
     {create.value && <PromptCategoryCreateDialog categories={categories} locale={locale} phase={create.phase} onCreateCategory={onCreateCategory}
-      onCreated={() => undefined} onClose={() => setAdding(false)}/>}
+      onCreated={onCategoryCreated} onClose={() => setAdding(false)}/>}
     {management.value && <PromptCategoryManager categories={categories} categoryIdentities={categoryIdentities} locale={locale} phase={management.phase} onClose={() => setManaging(false)} onSave={onManageCategories}/>}
   </>;
 }

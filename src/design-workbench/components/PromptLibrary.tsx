@@ -174,7 +174,7 @@ export function PromptLibrary({phase,entries,uploads,onUpload,onStore,onNotify:n
  disabled={coverBusy||busy} addingPromptDisabled={!!draft||busy||batch.active} onAddPrompt={addPrompt}
  batchActive={batch.active} batchEntryDisabled={batchEntryDisabled} onStartBatch={startBatch}
  onChange={value=>{if(busy)return;if(batch.active&&value!==activeCategory)batch.clear();setCategory(value);setSelected('');setDraft(null);setMenu(null);}}
- onCreateCategory={name=>createCategory(name,locale)} onOpenManageCategories={cancelDraft} onManageCategories={changes=>manageCategories(changes,locale)}/>
+ onCreateCategory={name=>createCategory(name,locale)} onCategoryCreated={setCategory} onOpenManageCategories={cancelDraft} onManageCategories={changes=>manageCategories(changes,locale)}/>
  <nav id={listId}>{visible.map(entry=>{
    const card=<div className="prompt-list-card" key={entry.id} data-selected={activeId===entry.id}>
      <button className="prompt-card-select" disabled={busy} aria-pressed={activeId===entry.id} onClick={()=>{if(busy)return;setSelected(entry.id);if(entry.id!==draft?.id)setDraft(null);}}>

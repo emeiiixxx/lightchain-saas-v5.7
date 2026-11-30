@@ -15,9 +15,9 @@ import { MAX_CROP_OUTPUT_PIXELS } from '../image-crop';
 export type { CropPreset } from '../crop-presets';
 
 const copy = {
-  'zh-CN': { title: '预设', add: '添加自定义预设', custom: '自定义预设 (px)', general: '通用', commerce: '电商商品图', social: '社媒封面', video: '短视频封面', website: '官网横幅', free: '自由', width: '宽', height: '高', cancel: '取消', confirm: '确认', edit: '编辑', remove: '删除', more: '更多', lock: '锁定宽高比', unlock: '解除宽高比锁定', invalid: '请输入有效的正整数宽高', submit: '开始 AI 生成', busy: '生成中…' },
-  en: { title: 'Presets', add: 'Add custom preset', custom: 'Custom presets (px)', general: 'General', commerce: 'E-commerce images', social: 'Social covers', video: 'Video covers', website: 'Website banners', free: 'Free', width: 'Width', height: 'Height', cancel: 'Cancel', confirm: 'Save', edit: 'Edit', remove: 'Delete', more: 'More actions', lock: 'Lock aspect ratio', unlock: 'Unlock aspect ratio', invalid: 'Enter positive whole numbers for width and height', submit: 'Start AI generation', busy: 'Generating…' },
-  ja: { title: 'プリセット', add: 'カスタムを追加', custom: 'カスタムプリセット (px)', general: '汎用', commerce: 'EC商品画像', social: 'SNSカバー', video: '動画カバー', website: 'Webサイトバナー', free: '自由', width: '幅', height: '高さ', cancel: '取消', confirm: '確定', edit: '編集', remove: '削除', more: 'その他の操作', lock: '縦横比を固定', unlock: '縦横比の固定を解除', invalid: '幅と高さに正の整数を入力してください', submit: 'AI生成を開始', busy: '生成中…' },
+  'zh-CN': { title: '预设', add: '添加自定义预设', custom: '自定义预设', general: '通用', commerce: '电商商品图', social: '社媒封面', video: '短视频封面', website: '官网横幅', free: '自由', width: '宽', height: '高', cancel: '取消', confirm: '确认', edit: '编辑', remove: '删除', more: '更多', lock: '锁定宽高比', unlock: '解除宽高比锁定', invalid: '请输入有效的正整数宽高', submit: '开始 AI 生成', busy: '生成中…' },
+  en: { title: 'Presets', add: 'Add custom preset', custom: 'Custom presets', general: 'General', commerce: 'E-commerce images', social: 'Social covers', video: 'Video covers', website: 'Website banners', free: 'Free', width: 'Width', height: 'Height', cancel: 'Cancel', confirm: 'Save', edit: 'Edit', remove: 'Delete', more: 'More actions', lock: 'Lock aspect ratio', unlock: 'Unlock aspect ratio', invalid: 'Enter positive whole numbers for width and height', submit: 'Start AI generation', busy: 'Generating…' },
+  ja: { title: 'プリセット', add: 'カスタムを追加', custom: 'カスタムプリセット', general: '汎用', commerce: 'EC商品画像', social: 'SNSカバー', video: '動画カバー', website: 'Webサイトバナー', free: '自由', width: '幅', height: '高さ', cancel: '取消', confirm: '確定', edit: '編集', remove: '削除', more: 'その他の操作', lock: '縦横比を固定', unlock: '縦横比の固定を解除', invalid: '幅と高さに正の整数を入力してください', submit: 'AI生成を開始', busy: '生成中…' },
 };
 
 const presetLimitCopy = {
@@ -230,11 +230,12 @@ export function CropPresetPanel({ locale, selectedId, onSelect, submitDisabled, 
           <span>{t.custom}</span><PresetIcon name={customExpanded ? 'chevron-down' : 'chevron-right'} size={16} />
         </Button>
         <div id={customBodyId} className="crop-preset-group-body" aria-hidden={!customExpanded} inert={!customExpanded}>
-          <div className="crop-preset-group-clip"><div className="crop-preset-options crop-custom-preset-list">
+          <div className="crop-preset-group-clip"><div className="crop-preset-options crop-custom-preset-body">
           {draft && !draft.id && form}
+          {customPresets.length > 0 && <div className="crop-custom-preset-list" onScroll={() => { if (moreId) setMoreId(null); }}>
           {customPresets.map(preset => draft?.id === preset.id ? <div key={preset.id}>{form}</div> :
             <div key={preset.id} className="crop-custom-preset" data-selected={selectedId === preset.id} data-menu-open={moreId === preset.id} data-disabled={hasDraft || undefined}>
-              <Button className="crop-custom-preset-select" disabled={hasDraft} aria-pressed={selectedId === preset.id} onClick={() => selectPreset(preset)}><span>{preset.label}</span></Button>
+              <Button className="crop-custom-preset-select" disabled={hasDraft} aria-pressed={selectedId === preset.id} onClick={() => selectPreset(preset)}><span>{preset.outputWidth}×{preset.outputHeight} px</span></Button>
               {!hasDraft && <ToolbarHoverMenu label={t.more} icon={<PresetIcon name="more" size={16} />} iconOnly openOnHover={false} chevron={null} group={instanceId} nodeId="32:4006"
                 className="crop-preset-more-control" open={moreId === preset.id} onOpenChange={value => setMoreId(current => value ? preset.id : current === preset.id ? null : current)}
                 items={[
@@ -242,6 +243,7 @@ export function CropPresetPanel({ locale, selectedId, onSelect, submitDisabled, 
                   { label: t.remove, icon: <PresetIcon name="delete" />, onSelect: () => removePreset(preset) },
                 ]} />}
             </div>)}
+          </div>}
           </div></div>
         </div>
       </section>}
