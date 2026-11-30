@@ -70,7 +70,7 @@ export function ImageEditingMenu({ variant, locale, image, onAction, open, onOpe
     items={actions.filter(action => !canvas || action !== 'localEdit').map(action => ({
       label: labels[locale][action],
       icon: <Icon name={action === 'smartCrop' ? canvas ? 'imageEditCropCanvas' : 'imageEditCropFlow' : icons[action]} size={20} />,
-      trailing: action === 'imageSplit' ? <span className="image-edit-menu-trailing"><span className="image-edit-menu-new" data-component="Badge/Text/Pill">NEW</span></span>
+      trailing: action === 'imageSplit' || action === 'smartCrop' ? <span className="image-edit-menu-trailing"><span className="image-edit-menu-new" data-component="Badge/Text/Pill">NEW</span></span>
         : action === 'upscale' ? <Icon name="imageEditChevron" size={16} /> : undefined,
       submenu: action === 'upscale' ? {
         items: resolutions.map(target => ({ label: target.label, onSelect: () => onAction('upscale', target.label) })),

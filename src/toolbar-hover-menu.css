@@ -25,10 +25,10 @@
 .toolbar-hover-item-label { flex: 1; text-align: start; }
 .image-edit-menu .toolbar-hover-trigger.lc-button:is(:hover, :focus-visible, [aria-expanded='true']) { background: var(--state-hover); color: var(--text-brand); }
 .image-edit-menu .toolbar-hover-trigger--icon.lc-button { width: 32px; min-width: 32px; padding: 0; }
-.image-edit-menu .toolbar-hover-menu { min-width: 160px; padding: var(--spacing-xs); gap: var(--spacing-base); border: 1px solid var(--border-weak); border-radius: var(--radius-l); }
+.image-edit-menu .toolbar-hover-menu { min-width: min(160px, calc(100vw - 16px)); padding: var(--spacing-xs); gap: var(--spacing-base); border: 1px solid var(--border-weak); border-radius: var(--radius-l); }
 .image-edit-menu .toolbar-hover-menu::after { border: 0; }
 .image-edit-menu .toolbar-hover-menu > .lc-button { padding-inline: var(--spacing-base); gap: var(--spacing-base); border-radius: var(--radius-base); }
-.image-edit-menu .toolbar-hover-item-label { white-space: nowrap; }
+.image-edit-menu .toolbar-hover-item-label { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .image-edit-menu .toolbar-submenu--grid { width: 160px; gap: var(--spacing-xs); }
 .image-edit-menu-trailing { display: inline-flex; align-items: center; flex: none; gap: var(--spacing-base); }
 .image-edit-menu-new {
