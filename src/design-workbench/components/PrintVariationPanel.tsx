@@ -1,4 +1,5 @@
 import { forwardRef, useEffect, useId, useRef, useState, type CSSProperties } from 'react';
+import { ChoiceChip } from '../../components/ChoiceChip';
 import { useLocale } from '../LocaleContext';
 import { usePresence } from '../usePresence';
 import type { CanvasImage } from '../useCanvas';
@@ -141,20 +142,29 @@ export const PrintVariationPanel = forwardRef<HTMLDivElement, PrintVariationPane
         <div className="print-variation-design-points">
           <img className="print-variation-source" src={source.url} alt={source.name} draggable={false} />
           <div className="print-variation-points" role="group" aria-label={t('设计点')}>
-            {DESIGN_POINTS.map(point => <button
+            {DESIGN_POINTS.map(point => <ChoiceChip
               key={point}
-              type="button"
-              className="print-variation-chip"
-              aria-pressed={selected.includes(point)}
+              size="s"
+              selected={selected.includes(point)}
               onClick={() => togglePoint(point)}
-            >{t(point)}</button>)}
-            {customPoints.map(point => <span key={point} className={`print-variation-custom-chip${selected.includes(point) ? ' is-selected' : ''}`}>
-              <button type="button" aria-pressed={selected.includes(point)} onClick={() => togglePoint(point)}>{point}</button>
-              <button type="button" className="print-variation-remove-point" aria-label={`${t('删除设计点')} ${point}`} onClick={() => {
-                setCustomPoints(current => current.filter(value => value !== point));
-                setSelected(current => current.filter(value => value !== point));
-              }}><Icon name="close" size={16} /></button>
-            </span>)}
+            ><span className="lc-choice-chip-label">{t(point)}</span></ChoiceChip>)}
+            {customPoints.map(point => <ChoiceChip
+              key={point}
+              size="s"
+              selected={selected.includes(point)}
+              title={point}
+              onClick={() => togglePoint(point)}
+              rightSlot={<IconButton
+                variant="ghost"
+                size="2xs"
+                icon="close"
+                aria-label={`${t('删除设计点')} ${point}`}
+                onClick={() => {
+                  setCustomPoints(current => current.filter(value => value !== point));
+                  setSelected(current => current.filter(value => value !== point));
+                }}
+              />}
+            >{point}</ChoiceChip>)}
             {customPoints.length < MAX_CUSTOM_POINTS && (customEditing ? <div className="print-variation-custom-editor">
               <input
                 ref={customInput}

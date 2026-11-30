@@ -14,10 +14,10 @@ export function Button({ variant = 'ghost', size = 's', icon, children, classNam
   return <button type="button" className={`lc-button lc-button--${variant} lc-button--${size} ${!children ? 'lc-button--icon' : ''} ${className}`} {...props} data-tooltip={tooltip}>{icon && <Icon name={icon} size={size === 's' ? 16 : size === 'm' ? 20 : 24} />}{children}</button>;
 }
 export function Divider({ vertical = false }: { vertical?: boolean }) { return <span aria-hidden="true" className={`divider ${vertical ? 'divider--vertical' : ''}`} />; }
-// IconButton uses XS=20, S=24, M=32, L=40, independently of Button sizing.
-export function IconButton({ size = 'm', icon, className = '', ...props }: Omit<Parameters<typeof Button>[0], 'children' | 'size' | 'icon'> & { icon: string | ReactElement; size?: 'xs' | 's' | 'm' | 'l' }) {
+// IconButton uses 2XS=16, XS=20, S=24, M=32, L=40, independently of Button sizing.
+export function IconButton({ size = 'm', icon, className = '', ...props }: Omit<Parameters<typeof Button>[0], 'children' | 'size' | 'icon'> & { icon: string | ReactElement; size?: '2xs' | 'xs' | 's' | 'm' | 'l' }) {
   return <Button {...props} title={props.title || props['aria-label']} size="s" data-component="IconButton" data-size={size.toUpperCase()} className={`lc-icon-button lc-icon-button--${size} ${className}`}>
-    {typeof icon === 'string' ? <Icon name={icon} size={size === 'xs' || size === 's' ? 16 : size === 'm' ? 20 : 24} /> : icon}
+    {typeof icon === 'string' ? <Icon name={icon} size={size === 'l' ? 24 : size === 'm' ? 20 : 16} /> : icon}
   </Button>;
 }
 export function Dialog({ title, children, headerActions, onClose, phase = 'enter', className = '', closeLabel = '关闭', closeIcon = 'close', closeOnEscape = true, closeOnBackdrop = true }: { title: ReactNode; children: ReactNode; headerActions?: ReactNode; onClose: () => void; phase?: 'enter' | 'exit'; className?: string; closeLabel?: string; closeIcon?: string; closeOnEscape?: boolean; closeOnBackdrop?: boolean }) {

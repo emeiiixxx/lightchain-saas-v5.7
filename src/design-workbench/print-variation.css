@@ -31,18 +31,7 @@
 .print-variation-design-points { display: flex; align-items: flex-start; gap: 10px; }
 .print-variation-source { display: block; flex: none; width: 64px; height: 64px; border-radius: 12px; object-fit: cover; overflow: hidden; }
 .print-variation-points { display: flex; align-content: flex-start; align-items: center; flex-wrap: wrap; gap: 8px; min-width: 0; flex: 1; }
-.print-variation-chip,
-.print-variation-custom-chip { display: inline-flex; flex: none; align-items: center; gap: 4px; min-height: 24px; padding: 0 8px; border: 1px solid var(--border-weak); border-radius: 6px; background: var(--state-default); color: var(--text-secondary); font-size: 12px; font-weight: 500; line-height: 20px; }
-.print-variation-chip { max-width: 100%; text-align: left; }
-.print-variation-chip:hover,
-.print-variation-custom-chip:hover { background: var(--state-hover); }
-.print-variation-chip[aria-pressed='true'],
-.print-variation-custom-chip.is-selected { border-color: transparent; background: var(--brand-primary); color: var(--text-on-brand-black); }
-.print-variation-chip[aria-pressed='true']:hover,
-.print-variation-custom-chip.is-selected:hover { background: var(--brand-primary-hover); }
-.print-variation-custom-chip { max-width: 100%; padding-right: 4px; }
-.print-variation-custom-chip > button { min-width: 0; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; overflow-wrap: anywhere; }
-.print-variation-custom-chip > .print-variation-remove-point { display: grid; place-items: center; flex: none; width: 16px; height: 16px; }
+.print-variation-points .lc-choice-chip { max-width: 100%; }
 .print-variation-add-point.lc-button { height: 24px; padding: 0 8px; border-radius: 6px; color: var(--text-brand); }
 .print-variation-custom-editor { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; max-width: 100%; }
 .print-variation-custom-editor input { width: 240px; max-width: 100%; height: 24px; padding: 0 8px; border: 1px solid var(--border-brand); outline: none; border-radius: 6px; background: var(--control-fill-focus); color: var(--text-primary); font-size: 12px; line-height: 20px; }
