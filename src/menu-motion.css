@@ -11,13 +11,18 @@
   pointer-events: none;
 }
 
-/* Give the pointer one transition to cross a row gap. Gaps stay non-clickable. */
-@media (hover: hover) {
-  :where([role='menu'], [role='listbox'], .lc-select-popup):hover:not(:has(:is(button, a, [role='option'], [role^='menuitem']):hover))
-    > :is(.lc-select-option, [role='option'], [role^='menuitem']):not(:disabled, [aria-disabled='true']) {
-    transition-delay: var(--motion-duration);
-  }
+/* Keep the same painted surface when moving between options. Only entry/exit fade. */
+[data-menu-hover-indicator] {
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+  border-radius: var(--radius-base);
+  background: var(--state-hover);
+  opacity: 0;
+  transition: opacity var(--motion-duration) var(--motion-easing);
 }
+[data-menu-hover-indicator][data-visible] { opacity: 1; }
+[data-menu-hover-indicator][data-selected] { background: transparent; }
 
 /* Popovers animate on entry and exit. After entry, release the animation layer. */
 :is([role='menu'], [role='listbox'], .lc-select-popup)[data-phase] {

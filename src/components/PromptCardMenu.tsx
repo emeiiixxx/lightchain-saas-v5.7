@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { Locale } from '../i18n';
-import { promptCategoryLabel } from '../prompt-categories';
+import { PROMPT_CATEGORY_MENU_MAX_HEIGHT, promptCategoryLabel } from '../prompt-categories';
 import { CanvasContextSubmenu } from './CanvasContextSubmenu';
 import { Icon } from './ui';
 import './prompt-card-menu.css';
@@ -71,7 +71,7 @@ export function PromptCardMenu({ anchor, pinned, locale, categories, onClose, on
     <button type="button" role="menuitem" tabIndex={-1} onPointerEnter={() => setMoving(false)} onFocus={() => setMoving(false)} onClick={() => { onPin(); anchor.focus({ preventScroll: true }); }}>
       <Icon name="promptPin" />{pinned ? t.unpin : t.pin}
     </button>
-    <CanvasContextSubmenu parentRef={panel} open={moving} onOpen={() => setMoving(true)} onClose={() => setMoving(false)} onSelect={close}
+    <CanvasContextSubmenu parentRef={panel} open={moving} onOpen={() => setMoving(true)} onClose={() => setMoving(false)} onSelect={close} maxHeight={PROMPT_CATEGORY_MENU_MAX_HEIGHT}
       indicator={<Icon name="imageEditChevron" size={16} />}
       group={{ id: 'move', label: t.move, icon: <Icon name="historySend" />, items: ['all', ...categories].map(category => ({
         id: category, label: promptCategoryLabel(category, locale), icon: null, onSelect: () => onMove(category),

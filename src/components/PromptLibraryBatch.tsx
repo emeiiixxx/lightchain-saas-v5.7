@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import type { Locale } from '../i18n';
-import { promptCategoryCopy, promptCategoryLabel } from '../prompt-categories';
+import { PROMPT_CATEGORY_MENU_MAX_HEIGHT, promptCategoryCopy, promptCategoryLabel } from '../prompt-categories';
 import { usePresence } from '../usePresence';
 import { SettingSelect } from './SettingSelect';
 import { Button, Dialog, Icon } from './ui';
@@ -90,7 +90,7 @@ export function PromptBatchFooter({ active, locale, categories, selectedCount, v
       <span>{t.all}</span>
     </label>
     <div className="prompt-batch-actions">
-      <SettingSelect className="prompt-batch-send" popupClassName="prompt-library-category-menu" label={t.send}
+      <SettingSelect className="prompt-batch-send" popupClassName="prompt-library-category-menu" label={t.send} menuMaxHeight={PROMPT_CATEGORY_MENU_MAX_HEIGHT}
         value="" placeholder={t.send} chevron={false} triggerVariant="secondary-button" placement="top" menuTitle={promptCategoryCopy[locale].chooseCategory}
         menuWidth={200} portalContainer={footer.current} showSelectedCheck={false} disabled={!canAct}
         options={['all', ...categories].map(category => ({ value: category, label: promptCategoryLabel(category, locale) }))}

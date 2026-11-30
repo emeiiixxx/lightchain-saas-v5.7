@@ -1,7 +1,7 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react';
 import type { Locale } from '../i18n';
 import type { PromptCategoryCreateResult } from '../prompt-storage';
-import { promptCategoryCopy, promptCategoryLabel, normalizePromptCategory } from '../prompt-categories';
+import { PROMPT_CATEGORY_MENU_MAX_HEIGHT, promptCategoryCopy, promptCategoryLabel, normalizePromptCategory } from '../prompt-categories';
 import { Button, type IconName } from './ui';
 import { usePresence } from '../usePresence';
 import { SettingSelect } from './SettingSelect';
@@ -45,11 +45,11 @@ export function PromptCategoryField({ categories, value, locale, onChange, disab
   const selected = categories.includes(normalized) ? normalized : 'all';
   return <div ref={field} className={`prompt-category-field prompt-category-field--${size}`}>
     <div className="prompt-category-heading">
-      <div id={id} className="prompt-category-label">{t.label} <em className="prompt-required">*</em></div>
+      <div id={id} className="prompt-category-label">{t.chooseCategory} <em className="prompt-required">*</em></div>
       <Button variant="text" size={size === 's' ? 'xs' : 's'} icon={addIcon} className="prompt-category-create-action" disabled={disabled || modalActive}
         onClick={() => { confirmationCallback.current?.(true); setAdding(true); }}>{t.addCategory}</Button>
     </div>
-    <SettingSelect className="prompt-category-select" popupClassName="prompt-category-select-menu" label={t.label} value={selected}
+    <SettingSelect className="prompt-category-select" popupClassName="prompt-category-select-menu" label={t.chooseCategory} value={selected} menuMaxHeight={PROMPT_CATEGORY_MENU_MAX_HEIGHT}
       options={['all', ...categories].map(category => ({ value: category, label: promptCategoryLabel(category, locale) }))}
       disabled={disabled || modalActive} onChange={onChange} portalContainer={field.current}
       onOpenChange={open => { confirmationCallback.current?.(open || modalActive); setSelectOpen(open); }}/>

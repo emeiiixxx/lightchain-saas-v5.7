@@ -10,7 +10,7 @@ import './prompt-categories.css';
 import './prompt-category-manager.css';
 
 const copy = {
-  'zh-CN': { title: '管理分类', description: '删除标签后，与其关联的内容将归类到【全部】分类中', empty: '暂无可管理的分类', cancel: '取消', confirm: '确定', close: '关闭', remove: '删除标签', rename: '重命名分类', hint: '双击分类名称重命名', required: '请输入分类名称', failed: '标签操作失败，请重试' },
+  'zh-CN': { title: '管理分类', description: '删除分类标签后，与其关联的内容将归类到【全部】分类中', empty: '暂无可管理的分类', cancel: '取消', confirm: '确定', close: '关闭', remove: '删除标签', rename: '重命名分类', hint: '双击分类名称重命名', required: '请输入分类名称', failed: '标签操作失败，请重试' },
   en: { title: 'Manage custom categories', description: 'Prompts in deleted categories will be moved to All.', empty: 'No categories to manage.', cancel: 'Cancel', confirm: 'Confirm', close: 'Close', remove: 'Delete category', rename: 'Rename category', hint: 'Double-click a category name to rename it', required: 'Enter a category name.', failed: 'Could not update categories. Please try again.' },
   ja: { title: 'カスタムカテゴリの管理', description: '削除したカテゴリのプロンプトは「すべて」に移動します。', empty: '管理できるカテゴリはありません。', cancel: 'キャンセル', confirm: '確定', close: '閉じる', remove: 'カテゴリを削除', rename: 'カテゴリ名を変更', hint: 'カテゴリ名をダブルクリックして名前を変更', required: 'カテゴリ名を入力してください。', failed: 'カテゴリを更新できませんでした。もう一度お試しください。' },
 };

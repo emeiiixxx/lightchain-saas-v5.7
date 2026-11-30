@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import type { Locale } from '../i18n';
 import type { PromptCategoryCreateResult, PromptCategoryIdentities, PromptStoreResult } from '../prompt-storage';
 import type { PromptCategoryDraftChanges } from '../usePromptCategoryDrafts';
-import { getCustomPromptCategoryCount, promptCategoryCopy, promptCategoryLabel } from '../prompt-categories';
+import { getCustomPromptCategoryCount, PROMPT_CATEGORY_MENU_MAX_HEIGHT, promptCategoryCopy, promptCategoryLabel } from '../prompt-categories';
 import { usePresence } from '../usePresence';
 import { Button, Icon } from './ui';
 import { IconButton } from '../design-workbench/components/ui';
@@ -12,9 +12,9 @@ import { PromptCategoryManager } from './PromptCategoryManager';
 import './prompt-categories.css';
 
 const copy = {
-  'zh-CN': { title: '提示词库', batch: '批量管理', addPrompt: '新增提示词', addCategory: '添加自定义分类', manageCategories: '管理分类标签', search: '请输入关键词搜索', clear: '清除搜索' },
-  en: { title: 'Prompt library', batch: 'Bulk manage', addPrompt: 'Add prompt', addCategory: 'Add custom category', manageCategories: 'Manage category tags', search: 'Search by keyword', clear: 'Clear search' },
-  ja: { title: 'プロンプトライブラリ', batch: '一括管理', addPrompt: 'プロンプトを追加', addCategory: 'カスタムカテゴリを追加', manageCategories: 'カテゴリタグを管理', search: 'キーワードを入力', clear: '検索をクリア' },
+  'zh-CN': { title: '提示词库', batch: '批量管理', addPrompt: '新增提示词', manageCategories: '管理分类标签', search: '请输入关键词搜索', clear: '清除搜索' },
+  en: { title: 'Prompt library', batch: 'Bulk manage', addPrompt: 'Add prompt', manageCategories: 'Manage category tags', search: 'Search by keyword', clear: 'Clear search' },
+  ja: { title: 'プロンプトライブラリ', batch: '一括管理', addPrompt: 'プロンプトを追加', manageCategories: 'カテゴリタグを管理', search: 'キーワードを入力', clear: '検索をクリア' },
 };
 
 type Props = {
@@ -53,11 +53,11 @@ export function PromptLibraryNavigation({ categories, categoryIdentities, value,
       <div className="prompt-library-title-row"><h2>{t.title}</h2></div>
       <div className="prompt-library-add-row"><Button variant="secondary" size="s" icon="promptLibraryAdd" disabled={blocked || addingPromptDisabled || batchActive} onClick={onAddPrompt}>{t.addPrompt}</Button></div>
       <div className="prompt-library-filter-row" data-node-id="413:34240">
-        <SettingSelect className="prompt-library-category-select" popupClassName="prompt-library-category-menu" label={c.filter}
+        <SettingSelect className="prompt-library-category-select" popupClassName="prompt-library-category-menu" label={c.filter} menuMaxHeight={PROMPT_CATEGORY_MENU_MAX_HEIGHT}
           portalContainer={header.current} menuTitle={c.chooseCategory} menuWidth={296} showSelectedCheck={false} value={value} disabled={blocked}
           options={['all', ...categories].map(category => ({ value: category, label: promptCategoryLabel(category, locale) }))}
           onChange={onChange} footerActions={[
-            { label: t.addCategory, icon: 'promptLibraryAdd', disabled: batchActive, onClick: () => setAdding(true) },
+            { label: c.addCategory, icon: 'promptLibraryAdd', disabled: batchActive, onClick: () => setAdding(true) },
             { label: t.manageCategories, icon: 'promptCategoryManage', disabled: manageDisabled, onClick: () => { onOpenManageCategories(); setManaging(true); } },
           ]}/>
         {onStartBatch && <Button variant="ghost" size="s" icon="promptBatchManage" disabled={blocked || batchActive || batchEntryDisabled} onClick={onStartBatch}>{t.batch}</Button>}

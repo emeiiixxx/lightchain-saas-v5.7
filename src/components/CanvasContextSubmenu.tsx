@@ -7,13 +7,14 @@ type Props = {
   group: CanvasMenuGroup;
   indicator: ReactNode;
   open: boolean;
+  maxHeight?: number;
   parentRef: RefObject<HTMLDivElement | null>;
   onOpen: () => void;
   onClose: () => void;
   onSelect: () => void;
 };
 
-export function CanvasContextSubmenu({ group, indicator, open, parentRef, onOpen, onClose, onSelect }: Props) {
+export function CanvasContextSubmenu({ group, indicator, open, parentRef, onOpen, onClose, onSelect, maxHeight }: Props) {
   const trigger = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const focusOnOpen = useRef(false);
@@ -83,6 +84,7 @@ export function CanvasContextSubmenu({ group, indicator, open, parentRef, onOpen
     </button>
     {shown.value && <div ref={panel} id={id} popover="manual" role="menu" aria-label={group.label} data-canvas-context-menu data-grouped-menu data-overlay data-node-id={group.nodeId}
       className="lc-select-popup canvas-context-menu canvas-context-submenu" data-phase={shown.phase} inert={shown.phase === 'exit'}
+      style={maxHeight === undefined ? undefined : { maxHeight: `min(${maxHeight}px, calc(100dvh - 16px))` }}
       onContextMenu={event => event.preventDefault()}
       onPointerEnter={hover.cancel}
       onPointerLeave={event => { if (!contains(event.relatedTarget)) hover.schedule(); }}
@@ -93,7 +95,7 @@ export function CanvasContextSubmenu({ group, indicator, open, parentRef, onOpen
         const buttons = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('button:not(:disabled)'));
         const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
         const next = event.key === 'ArrowDown' ? (index + 1) % buttons.length : event.key === 'ArrowUp' ? (index - 1 + buttons.length) % buttons.length : event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1 : -1;
-        if (next >= 0) { event.preventDefault(); buttons[next]?.focus({ preventScroll: true }); }
+        if (next >= 0) { event.preventDefault(); buttons[next]?.focus(); }
       }}>
       <div className="canvas-context-submenu-content">
         {group.items.map(item => <button key={item.id} type="button" role="menuitem" className="lc-select-option" onClick={() => { hover.cancel(); onSelect(); item.onSelect(); }}>

@@ -3,6 +3,7 @@ import type { PromptEntry } from './prompt-types';
 
 export const promptCategoryIds = [] as const;
 export const MAX_CUSTOM_PROMPT_CATEGORIES = 50;
+export const PROMPT_CATEGORY_MENU_MAX_HEIGHT = 320;
 export const MAX_CUSTOM_PROMPT_CATEGORY_NAME_LENGTH = 20;
 export const promptCategoryCopy = {
   'zh-CN': { all: '全部', label: '分类标签', filter: '提示词分类', custom: '自定义', add: '添加', manage: '管理分类', addCategory: '添加分类', chooseCategory: '选择分类', customName: '分类名称', placeholder: '请输入', confirm: '确定', cancel: '取消', remove: '删除标签', duplicateName: '标签名称已存在', nameTooLong: `分类名称不能超过${MAX_CUSTOM_PROMPT_CATEGORY_NAME_LENGTH}个字符`, limitReached: `最多添加${MAX_CUSTOM_PROMPT_CATEGORIES}个自定义分类，请删除后再添加`, limitReachedWithManager: `最多添加${MAX_CUSTOM_PROMPT_CATEGORIES}个自定义分类，请在提示词库的「管理分类」中删除后再添加`, failed: '标签操作失败，请重试' },
