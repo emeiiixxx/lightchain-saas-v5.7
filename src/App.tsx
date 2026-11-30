@@ -1099,9 +1099,9 @@ export default function App() {
       if (additions.some(item => descendants.has(item.id))) { reportMergeCycle(); return; }
     }
     const existing = fusionReferences(owner.fusion);
-    const fromFusionPicker = isReferenceOnlyFusion(owner.fusion) && source === 'upload';
+    const instantFusion = isReferenceOnlyFusion(owner.fusion);
     const incoming = additions.map((item, index) => {
-      if (fromFusionPicker && (existing.length > 0 || index > 0)) {
+      if (instantFusion && (source === 'canvas' || existing.length > 0 || index > 0)) {
         return { ...item, sourceImageId: undefined, thumbnailOnly: true };
       }
       const linked = current.some(image => !image.nodeOnly && image.id === item.id && image.url === item.url);
