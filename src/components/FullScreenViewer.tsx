@@ -1,4 +1,5 @@
 import { useEffect, useRef, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { Button, Icon } from './ui';
 
 type Props = {
@@ -24,9 +25,9 @@ export function FullScreenViewer({ label, closeLabel, phase, onClose, children, 
       if (previous?.isConnected && !previous.closest('[hidden], [inert]')) previous.focus({ preventScroll: true });
     };
   }, []);
-  return <dialog ref={dialog} className={`full-image-viewer ${className}`} data-phase={phase} data-node-id={nodeId} inert={phase === 'exit'} aria-label={label}
+  return createPortal(<dialog ref={dialog} className={`full-image-viewer ${className}`} data-phase={phase} data-node-id={nodeId} inert={phase === 'exit'} aria-label={label}
     onCancel={event => { event.preventDefault(); onClose(); }}>
     {children}
     <Button className="full-image-close" aria-label={closeLabel} onClick={onClose} data-node-id={closeNodeId}><Icon name="close" size={20} /></Button>
-  </dialog>;
+  </dialog>, document.body);
 }
