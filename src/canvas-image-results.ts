@@ -14,7 +14,10 @@ function clearResultY(occupied: FlowLayoutRect[], { x, y, width, height }: FlowL
 export function appendFusionResults(current: CanvasImage[], editorId: string, slots: CanvasImage[]): CanvasImage[] {
   const occupied = canvasNodes(current);
   const siblings = current.filter(item => !item.nodeOnly && !item.sourceImageId && item.generatedByEditorId === editorId);
-  let nextY = siblings.length ? Math.max(...siblings.map(item => item.y + item.height)) + FLOW_BRANCH_GAP : undefined;
+  // After a manual move, start from the editor's center again. Every existing
+  // image still participates in collision detection, including the moved one.
+  const appendAtBottom = siblings.length > 0 && siblings.every(item => !item.positionPinned);
+  let nextY = appendAtBottom ? Math.max(...siblings.map(item => item.y + item.height)) + FLOW_BRANCH_GAP : undefined;
   const additions = slots.map(slot => {
     const placed = { ...slot, y: clearResultY(occupied, { ...slot, y: nextY ?? slot.y }) };
     occupied.push(placed);
