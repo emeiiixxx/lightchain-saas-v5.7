@@ -22,7 +22,10 @@ export function DesignWorkspace({ active, locale, theme }: { active: boolean; lo
   }, [configure, visited]);
   if (!visited) return null;
   const title = locale === 'en' ? 'Design workspace' : locale === 'ja' ? 'デザインワークスペース' : '设计生产工作台';
+  const frameUrl = new URL(`${import.meta.env.BASE_URL}design-workbench/index.html`, window.location.href);
+  const version = new URLSearchParams(window.location.search).get('v');
+  if (version) frameUrl.searchParams.set('v', version);
   return <main className={`design-workspace${active && cropEditorOpen ? ' design-workspace--crop-editor' : ''}`} hidden={!active} inert={!active} aria-label={title}>
-    <iframe ref={frame} title={title} src={`${import.meta.env.BASE_URL}design-workbench/index.html`} onLoad={configure} />
+    <iframe ref={frame} title={title} src={frameUrl.href} onLoad={configure} />
   </main>;
 }

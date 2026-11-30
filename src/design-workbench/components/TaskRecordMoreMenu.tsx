@@ -82,7 +82,7 @@ export function TaskRecordMoreMenu({ detail = false, canDownload = false, canReg
     if (focus) requestAnimationFrame(() => submenu.current?.querySelector('button')?.focus());
   };
   return <div ref={anchor} className={`task-record-more-anchor ${detail ? 'task-record-more-anchor--detail' : ''}`} data-task-record-more>
-    <IconButton variant="ghost" size={detail ? 'm' : 's'} icon={detail ? 'task-record-more-detail' : 'task-record-more-list'} aria-label={t('更多')} aria-haspopup="menu" aria-controls={id} aria-expanded={open} onClick={() => setOpen(value => !value)} onKeyDown={event => {
+    <IconButton variant="ghost" size="m" icon={detail ? 'task-record-more-detail' : <Icon name="task-record-more-list" size={16} />} aria-label={t('更多')} aria-haspopup="menu" aria-controls={id} aria-expanded={open} onClick={() => setOpen(value => !value)} onKeyDown={event => {
       if (!['ArrowDown', 'ArrowUp'].includes(event.key)) return;
       event.preventDefault();
       setOpen(true);
