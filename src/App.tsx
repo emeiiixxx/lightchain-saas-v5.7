@@ -46,7 +46,7 @@ import { copyCanvasSelection, pasteCanvasSelection } from './canvas-clipboard';
 import { createCanvasClipboard, getCanvasPasteOffset, matchesCanvasClipboard, writeCanvasClipboardEvent, writeCanvasClipboardSystem, type CanvasClipboard } from './canvas-clipboard-session';
 import { CanvasContextMenu } from './components/CanvasContextMenu';
 import { standaloneTaskInputs } from './canvas-task-layout';
-import { createImageResults } from './canvas-image-results';
+import { appendFusionResults, createImageResults } from './canvas-image-results';
 import { withCanvasOriginOrder } from './canvas-origin-order';
 import { withCanvasLayoutGroups } from './canvas-layout-groups';
 import { centerAddedFusionBranches, pinFusionPositions } from './fusion-local-centering';
@@ -768,7 +768,9 @@ export default function App() {
     const slots = results.map(result => ({ ...result, url: '', generatedTaskId: id,
       generation: { taskId: id, status: 'running' as const } }));
     remember(previous);
-    imageRef.current = centerAddedFusionBranches(previous, withCanvasOriginOrder([...previous, ...slots], previous));
+    imageRef.current = isReferenceOnlyFusion(editor.fusion)
+      ? withCanvasOriginOrder(appendFusionResults(previous, editor.id, slots), previous)
+      : centerAddedFusionBranches(previous, withCanvasOriginOrder([...previous, ...slots], previous));
     selectedRef.current = slots.map(result => result.id);
     setImages(imageRef.current); setSelectedIds(selectedRef.current);
     setTasks(previousTasks => [{ id, status: 'running', createdAt: new Date().toISOString(), resultIds: results.map(result => result.id), resultFiles: results.map(result => ({ id: result.id, name: result.name, thumbnailUrl: result.url })) }, ...previousTasks]);

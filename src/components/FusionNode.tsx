@@ -34,9 +34,9 @@ const mergeCopy = {
 };
 
 const referenceCopy = {
-  'zh-CN': { help: '参考图排序说明', hint: '支持拖拽调整顺序', added: (limit: number) => `最多${limit}张，已添加` },
-  en: { help: 'About reference order', hint: 'Drag to reorder', added: (limit: number) => `Up to ${limit}, added` },
-  ja: { help: '参考画像の並び順について', hint: 'ドラッグで順序を変更できます', added: (limit: number) => `最大${limit}枚、追加済み` },
+  'zh-CN': { help: '参考图排序说明', hint: '支持拖拽调整顺序', optional: (limit: number) => `0–${limit}张，已添加`, added: (limit: number) => `最多${limit}张，已添加` },
+  en: { help: 'About reference order', hint: 'Drag to reorder', optional: (limit: number) => `0–${limit}, added`, added: (limit: number) => `Up to ${limit}, added` },
+  ja: { help: '参考画像の並び順について', hint: 'ドラッグで順序を変更できます', optional: (limit: number) => `0～${limit}枚、追加済み`, added: (limit: number) => `最大${limit}枚、追加済み` },
 };
 
 type Props = { image: CanvasImage; locale: Locale; onChange: (patch: Partial<FusionSettings>) => void; onAddMain: () => void; onReference: (source: 'upload' | 'canvas') => void; onEditGuide: (reference: FusionReference) => void; onGenerate: () => void; onHeightChange?: (id: string, height: number) => void };
@@ -103,7 +103,7 @@ export function FusionNode({ image, locale, onChange, onAddMain, onReference, on
       <div className="fusion-field" data-node-id={supportsReferenceSorting ? '6:13063' : undefined}><span className="fusion-label">{t.reference}{supportsReferenceSorting ? <>
         <Button variant="ghost" className="fusion-reference-help nodrag nopan" aria-label={referenceText.help} title={reorderHint} data-tooltip-side="right" data-node-id="6:13066"><Icon name="fusionReferenceInfo" size={16} /></Button>
         <Divider vertical />
-        <span className="fusion-reference-summary">{referenceText.added(referenceLimit)}<span className="fusion-reference-current">{references.length}</span>/{referenceLimit}</span>
+        <span className="fusion-reference-summary">{referenceOnly ? referenceText.optional(referenceLimit) : referenceText.added(referenceLimit)}<span className="fusion-reference-current">{references.length}</span>/{referenceLimit}</span>
       </> : merge ? <><span className="merge-count-divider"/><span className="merge-reference-count">{mergeCopy[locale].uploaded(referenceLimit)} <span>{references.length}</span>/{referenceLimit}</span></> : !lingerie && <span className="fusion-reference-count">{references.length} / {referenceLimit}</span>}</span>
         {supportsReferenceSorting && <span className="sr-only" id={`${promptId}-reference-sort`}>{reorderHint}</span>}
         <div className={`fusion-references${supportsReferenceSorting ? ' fusion-references--sortable nowheel' : ''}`} role={supportsReferenceSorting ? 'group' : undefined} aria-label={supportsReferenceSorting ? t.reference : undefined}
