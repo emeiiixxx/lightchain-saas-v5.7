@@ -1098,9 +1098,16 @@ export default function App() {
       const descendants = workflowDescendantIds(current, target);
       if (additions.some(item => descendants.has(item.id))) { reportMergeCycle(); return; }
     }
-    const incoming = additions.map(item => ({ ...item,
-      sourceImageId: current.some(image => !image.nodeOnly && image.id === item.id && image.url === item.url) ? item.id : undefined }));
-    const references = [...new Map([...fusionReferences(owner.fusion), ...incoming].map(item => [merge ? item.id : item.url, item])).values()];
+    const existing = fusionReferences(owner.fusion);
+    const fromFusionPicker = isReferenceOnlyFusion(owner.fusion) && source === 'upload';
+    const incoming = additions.map((item, index) => {
+      if (fromFusionPicker && (existing.length > 0 || index > 0)) {
+        return { ...item, sourceImageId: undefined, thumbnailOnly: true };
+      }
+      const linked = current.some(image => !image.nodeOnly && image.id === item.id && image.url === item.url);
+      return { ...item, sourceImageId: linked ? item.id : undefined };
+    });
+    const references = [...new Map([...existing, ...incoming].map(item => [merge ? item.id : item.url, item])).values()];
     if (references.length > workflowReferenceLimit(owner.fusion)) { announce(referenceLimitMessage(target)); return; }
     updateFusion(target, { references, reference: undefined }, source === 'canvas');
   }

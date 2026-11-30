@@ -11,7 +11,7 @@ import type { CanvasLayoutMetadata } from './canvas-layout-groups';
 import { demoGenerationSettingsMemory, rememberedWorkflowKind } from './generation-settings-memory';
 import { materialWorkflowSize } from './material-workflow';
 export type Viewport = { x: number; y: number; zoom: number };
-export type FusionReference = { id: string; name: string; url: string; sourceImageId?: string; drawingGuide?: DrawingGuide; width?: number; height?: number; naturalWidth?: number; naturalHeight?: number };
+export type FusionReference = { id: string; name: string; url: string; sourceImageId?: string; thumbnailOnly?: boolean; drawingGuide?: DrawingGuide; width?: number; height?: number; naturalWidth?: number; naturalHeight?: number };
 export const MAX_FUSION_REFERENCES = 9;
 export const MAX_REFERENCE_ONLY_FUSION_REFERENCES = 10;
 export const MAX_BATCH_MAIN_IMAGES = 20;
