@@ -77,21 +77,25 @@ export function moveCrop(rect: CropRect, dx: number, dy: number, bounds: CropBou
 }
 
 /** Deltas and returned geometry use source pixels, independent of display zoom. */
-export function resizeCrop(rect: CropRect, handle: CropHandle, dx: number, dy: number, bounds: CropBounds, ratio: number | null): CropRect {
+export function resizeCrop(rect: CropRect, handle: CropHandle, dx: number, dy: number, bounds: CropBounds, ratio: number | null, minimumEdge = 1): CropRect {
   const size = pixelBounds(bounds), base = boundedRect(rect, size);
   validateDelta(dx, dy);
   const west = handle.includes('w'), east = handle.includes('e'), north = handle.includes('n'), south = handle.includes('s');
   if (!west && !east && !north && !south) throw new ImageCropError('invalid-crop');
   const left = base.x, right = base.x + base.width, top = base.y, bottom = base.y + base.height;
+  // A small source or a narrow preset can put the starting crop below the drag limit.
+  // Let it grow from there without moving its anchor or shrinking it further.
+  const minWidth = Math.min(base.width, Math.max(1, minimumEdge));
+  const minHeight = Math.min(base.height, Math.max(1, minimumEdge));
   if (ratio === null) {
-    const x = west ? clamp(left + dx, 0, right - 1) : left;
-    const y = north ? clamp(top + dy, 0, bottom - 1) : top;
-    const endX = east ? clamp(right + dx, left + 1, size.width) : right;
-    const endY = south ? clamp(bottom + dy, top + 1, size.height) : bottom;
+    const x = west ? clamp(left + dx, 0, right - minWidth) : left;
+    const y = north ? clamp(top + dy, 0, bottom - minHeight) : top;
+    const endX = east ? clamp(right + dx, left + minWidth, size.width) : right;
+    const endY = south ? clamp(bottom + dy, top + minHeight, size.height) : bottom;
     return { x, y, width: endX - x, height: endY - y };
   }
   validateRatio(ratio, size);
-  const minHeight = Math.max(1, 1 / ratio);
+  const minLockedHeight = Math.max(minHeight, minWidth / ratio);
 
   if ((west || east) && (north || south)) {
     // The opposite corner is fixed; project the pointer onto the ratio diagonal.
@@ -102,7 +106,7 @@ export function resizeCrop(rect: CropRect, handle: CropHandle, dx: number, dy: n
     const maxHeight = Math.min(spaceY, spaceX / ratio);
     const requestedWidth = base.width + sx * dx, requestedHeight = base.height + sy * dy;
     const projectedHeight = (requestedWidth * ratio + requestedHeight) / (ratio * ratio + 1);
-    const height = boundedHeight(projectedHeight, minHeight, maxHeight, size), width = height * ratio;
+    const height = boundedHeight(projectedHeight, minLockedHeight, maxHeight, size), width = height * ratio;
     return { x: east ? anchorX : anchorX - width, y: south ? anchorY : anchorY - height, width, height };
   }
 
@@ -111,14 +115,14 @@ export function resizeCrop(rect: CropRect, handle: CropHandle, dx: number, dy: n
     const anchorX = east ? left : right, cy = top + base.height / 2;
     const spaceX = east ? size.width - anchorX : anchorX;
     const maxHeight = Math.min(spaceX / ratio, 2 * Math.min(cy, size.height - cy));
-    const height = boundedHeight((base.width + (east ? dx : -dx)) / ratio, minHeight, maxHeight, size), width = height * ratio;
+    const height = boundedHeight((base.width + (east ? dx : -dx)) / ratio, minLockedHeight, maxHeight, size), width = height * ratio;
     return { x: east ? anchorX : anchorX - width, y: cy - height / 2, width, height };
   }
 
   const anchorY = south ? top : bottom, cx = left + base.width / 2;
   const spaceY = south ? size.height - anchorY : anchorY;
   const maxHeight = Math.min(spaceY, 2 * Math.min(cx, size.width - cx) / ratio);
-  const height = boundedHeight(base.height + (south ? dy : -dy), minHeight, maxHeight, size), width = height * ratio;
+  const height = boundedHeight(base.height + (south ? dy : -dy), minLockedHeight, maxHeight, size), width = height * ratio;
   return { x: cx - width / 2, y: south ? anchorY : anchorY - height, width, height };
 }
 

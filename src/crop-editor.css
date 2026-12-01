@@ -16,11 +16,18 @@
 .crop-editor-image { position: absolute; }
 .crop-editor-image > img { display: block; width: 100%; height: 100%; max-width: none; pointer-events: none; user-select: none; }
 .crop-editor-shade { position: absolute; background: rgba(0, 0, 0, .6); pointer-events: none; }
-.crop-editor-selection { position: absolute; border: 2px solid var(--border-brand); cursor: move; outline: none; touch-action: none; }
+.crop-editor-selection { position: absolute; container: crop-selection / size; border: 2px solid var(--border-brand); cursor: move; outline: none; touch-action: none; }
 .crop-editor-selection:focus-visible { outline: 2px solid var(--text-primary); outline-offset: 3px; }
 .crop-editor-pixel-size { position: absolute; transform: translateX(-50%); padding: 2px 6px; border-radius: 4px; background: var(--surface-floating-strong); color: var(--text-on-brand-white); font-size: 12px; line-height: 16px; font-variant-numeric: tabular-nums; white-space: nowrap; pointer-events: none; }
 .crop-editor-handle { position: absolute; z-index: 1; display: block; width: 8px; height: 8px; min-width: 0; padding: 0; border: 1px solid var(--border-brand); border-radius: 4px; background: #fff; transform: translate(-50%, -50%); touch-action: none; }
 .crop-editor-handle::before { content: ''; position: absolute; inset: -7px; }
+/* Keep adjacent handles reachable when the selection is too small for their expanded hit areas. */
+@container crop-selection (max-width: 40px) {
+  .crop-editor-handle::before { left: 0; right: 0; }
+}
+@container crop-selection (max-height: 40px) {
+  .crop-editor-handle::before { top: 0; bottom: 0; }
+}
 .crop-editor-handle--nw { left: -2px; top: -2px; cursor: nwse-resize; }
 .crop-editor-handle--n { left: 50%; top: -2px; cursor: ns-resize; }
 .crop-editor-handle--ne { left: calc(100% + 2px); top: -2px; cursor: nesw-resize; }

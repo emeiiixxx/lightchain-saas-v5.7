@@ -19,6 +19,7 @@ type CropPointer = Pick<PointerEvent, 'pointerId' | 'clientX' | 'clientY'>;
 type Snapshot = { crop: CropRect; preset: CropPreset };
 type Drag = { pointer: number; start: Point; pan: Point; snapshot: Snapshot; mode: 'pan' | 'move' | CropHandle; scale: number };
 const handles: CropHandle[] = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'];
+const MIN_CROP_SOURCE_EDGE = 20;
 const free: CropPreset = { id: 'free', label: '自由', ratio: null };
 const copy = {
   'zh-CN': { title: '智能裁图', close: '关闭裁剪', zoom: '画布缩放', zoomIn: '放大', zoomOut: '缩小', fit: '适应画布', region: '裁剪区域', resize: '调整裁剪区域', loading: '正在读取图片…', loadError: '图片读取失败，请关闭后重试', exportError: '裁剪失败，请重试', invalid: '该尺寸无法用于当前图片，请调整宽高', tooLarge: '输出尺寸过大，请减小自定义宽高后重试', handles: ['左上角', '上边', '右上角', '右边', '右下角', '下边', '左下角', '左边'] },
@@ -168,7 +169,7 @@ export function CropEditor({ source, locale, phase, onClose, onApply }: Props) {
     const dx = event.clientX - current.start.x, dy = event.clientY - current.start.y;
     if (current.mode === 'pan') { setPan({ x: current.pan.x + dx, y: current.pan.y + dy }); return; }
     try { updateCrop(current.mode === 'move' ? moveCrop(current.snapshot.crop, dx / current.scale, dy / current.scale, bounds)
-      : resizeCrop(current.snapshot.crop, current.mode, dx / current.scale, dy / current.scale, bounds, current.snapshot.preset.ratio)); }
+      : resizeCrop(current.snapshot.crop, current.mode, dx / current.scale, dy / current.scale, bounds, current.snapshot.preset.ratio, MIN_CROP_SOURCE_EDGE)); }
     catch { setNotice(t.invalid); }
   }
   function end(event: Pick<PointerEvent, 'pointerId'>, cancelled = false) {
@@ -185,7 +186,7 @@ export function CropEditor({ source, locale, phase, onClose, onApply }: Props) {
     const step = event.shiftKey ? 10 : 1;
     const dx = event.key === 'ArrowLeft' ? -step : event.key === 'ArrowRight' ? step : 0;
     const dy = event.key === 'ArrowUp' ? -step : event.key === 'ArrowDown' ? step : 0;
-    try { const next = handle ? resizeCrop(crop, handle, dx, dy, bounds, preset.ratio) : moveCrop(crop, dx, dy, bounds);
+    try { const next = handle ? resizeCrop(crop, handle, dx, dy, bounds, preset.ratio, MIN_CROP_SOURCE_EDGE) : moveCrop(crop, dx, dy, bounds);
       if (!sameRect(next, crop)) { record({ crop, preset }); updateCrop(next); }
     } catch { setNotice(t.invalid); }
   }
