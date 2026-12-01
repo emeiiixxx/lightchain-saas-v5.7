@@ -1,15 +1,14 @@
 import { iconAssetUrl } from '../inline-icons';
-import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { Locale } from '../i18n';
 import { Button } from './ui';
 import { GenerateTaskButton } from './GenerateTaskButton';
 import { ToolbarHoverMenu } from './ToolbarHoverMenu';
 import {
   CROP_PRESETS_CHANGED_EVENT, CROP_PRESETS_STORAGE_KEY, FREE_CROP_PRESET, MAX_CUSTOM_CROP_PRESETS, MIN_CUSTOM_CROP_PRESET_EDGE, DEMO_MAX_CUSTOM_CROP_PRESET_EDGE,
-  customCropPreset, readCustomCropPresets, saveCustomCropPresets, type CropPreset, type CustomCropPreset,
+  cropPresetGroups, customCropPreset, readCustomCropPresets, saveCustomCropPresets, type CropPreset, type CustomCropPreset,
 } from '../crop-presets';
 import '../crop-preset-panel.css';
-import { commerceCropPresets } from '../commerce-crop-presets';
 import { MAX_CROP_OUTPUT_PIXELS } from '../image-crop';
 
 export type { CropPreset } from '../crop-presets';
@@ -38,26 +37,11 @@ const presetPixelLimitCopy = {
   ja: '画像サイズが大きすぎます。幅または高さを小さくしてください。',
 };
 
-const groups = [
-  { id: 'general', ratios: ['free', '1:1', '3:4', '2:3', '9:16', '4:3', '3:2', '16:9'] },
-  { id: 'commerce', ratios: ['1:1'] },
-  { id: 'social', ratios: ['3:4', '4:5'] },
-  { id: 'video', ratios: ['9:16', '16:9'] },
-  { id: 'website', ratios: ['21:9'] },
-] as const;
-
 function PresetIcon({ name, size = 20 }: { name: string; size?: 16 | 20 }) {
   // Reuse the Beta library's portrait icon for 5:6, which has no dedicated variant.
   const iconName = name === 'ratio-5-6' ? 'ratio-4-5' : name;
   return <span aria-hidden="true" className="icon crop-preset-icon" style={{ width: size, height: size,
     '--icon-url': `url("${iconAssetUrl(`${import.meta.env.BASE_URL}assets/crop-presets-v57/${iconName}.svg`)}")` } as CSSProperties} />;
-}
-
-function ratioPreset(group: string, ratio: string): CropPreset {
-  if (ratio === 'free') return FREE_CROP_PRESET;
-  const [width, height] = ratio.split(':').map(Number);
-  const id = `${group}:${ratio}`;
-  return { id, label: ratio, ratio: width / height };
 }
 
 function positiveInteger(value: string) {
@@ -74,8 +58,11 @@ type Props = { locale: Locale; selectedId: string; onSelect: (preset: CropPreset
 
 export function CropPresetPanel({ locale, selectedId, onSelect, submitDisabled, busy, onSubmit, onNotice, outputInfo }: Props) {
   const t = copy[locale], instanceId = useId();
+  const groups = useMemo(() => cropPresetGroups(locale), [locale]);
   const [customPresets, setCustomPresets] = useState(readCustomCropPresets);
-  const [expandedGroup, setExpandedGroup] = useState<string | null>(() => customPresets.length > 0 ? 'custom' : 'general');
+  const [browsedGroup, setExpandedGroup] = useState<string | null>();
+  const selectedGroup = selectedId === FREE_CROP_PRESET.id ? 'general' : selectedId.split(':', 1)[0];
+  const expandedGroup = browsedGroup === undefined ? selectedGroup : browsedGroup;
   const [draft, setDraft] = useState<PresetDraft | null>(null);
   const [formError, setFormError] = useState<'invalid' | 'outOfRange' | 'tooManyPixels' | null>(null);
   const [moreId, setMoreId] = useState<string | null>(null);
@@ -141,7 +128,7 @@ export function CropPresetPanel({ locale, selectedId, onSelect, submitDisabled, 
   function toggleGroup(group: string) {
     if (hasDraft) return;
     setMoreId(null);
-    setExpandedGroup(current => current === group ? null : group);
+    setExpandedGroup(expandedGroup === group ? null : group);
   }
   function updatePresets(next: CustomCropPreset[]) {
     setCustomPresets(next);
@@ -256,18 +243,18 @@ export function CropPresetPanel({ locale, selectedId, onSelect, submitDisabled, 
           </Button>
           <div id={bodyId} className="crop-preset-group-body" aria-hidden={!expanded} inert={!expanded}>
             <div className="crop-preset-group-clip"><div className="crop-preset-options">
-              {group.id === 'commerce' ? commerceCropPresets(locale).map(preset =>
+              {group.id === 'commerce' ? group.presets.map(preset =>
                 <Button className="crop-preset-option crop-commerce-option" disabled={hasDraft} key={preset.id} aria-pressed={selectedId === preset.id} onClick={() => selectPreset(preset)}>
                   <PresetIcon name={`ratio-${preset.ratioLabel!.replace(':', '-')}`} />
                   <span className="crop-commerce-option-copy"><span>{preset.label} · {preset.ratioLabel}</span>
                     <span className="crop-commerce-dimensions">{preset.outputWidth}×{preset.outputHeight} px</span>
                   </span>
                 </Button>
-              ) : group.ratios.map(ratio => {
-                const preset = ratioPreset(group.id, ratio);
-                return <Button className="crop-preset-option" disabled={hasDraft} key={ratio} aria-pressed={selectedId === preset.id} onClick={() => selectPreset(preset)}>
-                  <PresetIcon name={ratio === 'free' ? 'free' : `ratio-${ratio.replace(':', '-')}`} />
-                  <span>{ratio === 'free' ? t.free : ratio}</span>
+              ) : group.presets.map(preset => {
+                const isFree = preset.id === FREE_CROP_PRESET.id;
+                return <Button className="crop-preset-option" disabled={hasDraft} key={preset.id} aria-pressed={selectedId === preset.id} onClick={() => selectPreset(preset)}>
+                  <PresetIcon name={isFree ? 'free' : `ratio-${preset.label.replace(':', '-')}`} />
+                  <span>{isFree ? t.free : preset.label}</span>
                 </Button>;
               })}
             </div></div>

@@ -4,6 +4,7 @@ import { fitCropRatio, fullCrop, getCropPixelRect, ImageCropError, MAX_CROP_OUTP
 import type { Locale } from '../i18n';
 import { usePresence } from '../usePresence';
 import { CropPresetPanel, type CropPreset } from './CropPresetPanel';
+import { FREE_CROP_PRESET, readLastCropPreset, rememberCropPreset } from '../crop-presets';
 import { ImageEditorZoom } from './ImageEditorZoom';
 import { imageEditorViewport, imageEditorZoomAt } from '../image-editor-viewport';
 import { Toast } from './Toast';
@@ -20,7 +21,6 @@ type Snapshot = { crop: CropRect; preset: CropPreset };
 type Drag = { pointer: number; start: Point; pan: Point; snapshot: Snapshot; mode: 'pan' | 'move' | CropHandle; scale: number };
 const handles: CropHandle[] = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'];
 const MIN_CROP_SOURCE_EDGE = 20;
-const free: CropPreset = { id: 'free', label: '自由', ratio: null };
 const copy = {
   'zh-CN': { title: '智能裁图', close: '关闭裁剪', zoom: '画布缩放', zoomIn: '放大', zoomOut: '缩小', fit: '适应画布', region: '裁剪区域', resize: '调整裁剪区域', loading: '正在读取图片…', loadError: '图片读取失败，请关闭后重试', exportError: '裁剪失败，请重试', invalid: '该尺寸无法用于当前图片，请调整宽高', tooLarge: '输出尺寸过大，请减小自定义宽高后重试', handles: ['左上角', '上边', '右上角', '右边', '右下角', '下边', '左下角', '左边'] },
   en: { title: 'Smart crop', close: 'Close crop editor', zoom: 'Canvas zoom', zoomIn: 'Zoom in', zoomOut: 'Zoom out', fit: 'Fit to canvas', region: 'Crop area', resize: 'Resize crop area', loading: 'Loading image…', loadError: 'Unable to load the image. Close and try again.', exportError: 'Unable to crop the image. Try again.', invalid: 'These dimensions do not fit this image. Adjust the width and height.', tooLarge: 'Output dimensions are too large. Reduce the custom width and height.', handles: ['Top left', 'Top', 'Top right', 'Right', 'Bottom right', 'Bottom', 'Bottom left', 'Left'] },
@@ -41,7 +41,9 @@ export function CropEditor({ source, locale, phase, onClose, onApply }: Props) {
   const [image, setImage] = useState<HTMLImageElement | null>(null);
   const [crop, setCrop] = useState<CropRect | null>(null);
   const cropRef = useRef<CropRect | null>(null);
-  const [preset, setPreset] = useState<CropPreset>(free);
+  const [preset, setPreset] = useState<CropPreset>(() => readLastCropPreset(locale));
+  const localeRef = useRef(locale);
+  localeRef.current = locale;
   const [zoom, setZoom] = useState(.4), [pan, setPan] = useState<Point>({ x: 0, y: 0 });
   const [busy, setBusy] = useState(false), [notice, setNoticeValue] = useState('');
   const shownNotice = usePresence(notice || null);
@@ -93,11 +95,16 @@ export function CropEditor({ source, locale, phase, onClose, onApply }: Props) {
     const original = new Image();
     if (/^https?:/i.test(source.url)) original.crossOrigin = 'anonymous';
     setImage(null); setCrop(null); cropRef.current = null; setLoadFailed(false); setNotice('');
-    setPreset(free); history.current = []; future.current = []; initialized.current = null;
+    history.current = []; future.current = []; initialized.current = null;
     original.onload = () => {
       if (!active) return;
       if (!original.naturalWidth || !original.naturalHeight) { setLoadFailed(true); return; }
-      setImage(original); const rect = fullCrop({ width: original.naturalWidth, height: original.naturalHeight });
+      const size = { width: original.naturalWidth, height: original.naturalHeight };
+      let next = readLastCropPreset(localeRef.current);
+      let rect: CropRect;
+      try { rect = fitCropRatio(size, next.ratio); }
+      catch { next = FREE_CROP_PRESET; rect = fullCrop(size); }
+      setImage(original); setPreset(next);
       cropRef.current = rect; setCrop(rect);
     };
     original.onerror = () => { if (active) setLoadFailed(true); };
@@ -132,18 +139,22 @@ export function CropEditor({ source, locale, phase, onClose, onApply }: Props) {
   }, []);
 
   function record(previous: Snapshot) { history.current.push(previous); future.current = []; }
+  function choosePreset(next: CropPreset) {
+    setPreset(next);
+    rememberCropPreset(next.id);
+  }
   function restore(redo = false) {
     if (!crop || busy || drag.current) return;
     const from = redo ? future : history, to = redo ? history : future, value = from.current.pop();
     if (!value) return;
-    to.current.push({ crop, preset }); updateCrop(value.crop); setPreset(value.preset); setNotice('');
+    to.current.push({ crop, preset }); updateCrop(value.crop); choosePreset(value.preset); setNotice('');
   }
   function selectPreset(next: CropPreset) {
     if (!bounds || !crop || busy) return;
     try {
       // Start each preset from the largest centred crop that fits the source image.
       const rect = fitCropRatio(bounds, next.ratio);
-      record({ crop, preset }); setPreset(next); updateCrop(rect); setNotice('');
+      record({ crop, preset }); choosePreset(next); updateCrop(rect); setNotice('');
     } catch { setNotice(t.invalid); }
   }
   function changeZoom(value: number, point?: Point) {
