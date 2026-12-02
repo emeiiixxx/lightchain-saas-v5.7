@@ -69,7 +69,7 @@ export function PromptCoverField({ value, uploads, onUpload, onChange, onBusy, l
 
   return <>
     <section className={`prompt-cover-field${compact ? ' prompt-cover-field--compact' : ''}`} aria-label={t.optional}>
-      <div className="prompt-cover-label"><h3>{t.label}</h3><p>{compact ? t.compactDescription : t.description}</p></div>
+      <div className="prompt-cover-label"><h3>{t.label}</h3><p>{t.description}</p></div>
       <div className="prompt-cover-upload">
         {value ? <div className="prompt-cover-preview" data-has-cover="true" aria-busy={busy}>
           <img src={value} alt={t.label} />

@@ -54,7 +54,7 @@ export function PromptCoverField({ value, uploads, onUpload, onChange, onBusy, o
 
   return <>
     <section className={`prompt-cover-field${compact ? ' prompt-cover-field--compact' : ''}`} aria-label={t('封面图（非必填）')}>
-      <div className="prompt-cover-label"><h3>{t('封面图')}</h3><p>{compact ? promptCoverMessages[locale].compactDescription : promptCoverMessages[locale].description}</p></div>
+      <div className="prompt-cover-label"><h3>{t('封面图')}</h3><p>{promptCoverMessages[locale].description}</p></div>
       <div className="prompt-cover-upload">
         {value ? <div className="prompt-cover-preview" data-has-cover="true" aria-busy={busy}>
           <img src={value} alt={t('封面图')} />
