@@ -84,7 +84,7 @@ export function PromptCategoryManager({ categories, categoryIdentities, locale, 
   };
   const close = () => { if (!busyRef.current) onClose(); };
   const save = async () => {
-    if (busyRef.current || phase === 'exit' || !finishRename()) return;
+    if (busyRef.current || phase === 'exit' || editing !== null) return;
     const current = shownRef.current;
     const deleted = initialCategories.filter(category => !current.some(item => item.original === category));
     const renamed = current.filter(item => item.original !== item.category).map(item => ({ from: item.original, to: item.category }));
@@ -124,7 +124,7 @@ export function PromptCategoryManager({ categories, categoryIdentities, locale, 
         {error && <p id={errorId} className="prompt-category-manager-error" role="alert">{error}</p>}
       </div>}
       <footer ref={actions} className="prompt-category-manager-actions" data-node-id="162:15568">
-        <div className="prompt-category-manager-action-group"><Button variant="secondary" size="m" disabled={busy} onClick={close}>{t.cancel}</Button><Button data-manager-save variant="primary" size="m" disabled={busy} onClick={() => void save()}>{t.confirm}</Button></div>
+        <div className="prompt-category-manager-action-group"><Button variant="secondary" size="m" disabled={busy} onClick={close}>{t.cancel}</Button><Button data-manager-save variant="primary" size="m" disabled={busy || editing !== null} onClick={() => void save()}>{t.confirm}</Button></div>
       </footer>
     </Dialog>
   </div>, document.body);
