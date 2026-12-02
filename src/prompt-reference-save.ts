@@ -5,7 +5,7 @@ import type { Locale } from './i18n';
 export type PromptReferenceSource = { name: string; url: string; width?: number; height?: number; naturalWidth?: number; naturalHeight?: number };
 
 export function promptReferenceSaveError(locale: Locale): string {
-  return locale === 'en' ? 'Could not save reference images. Please try again (up to 10 images).' : locale === 'ja' ? '参照画像を保存できませんでした。再試行してください（最大10枚）。' : '参考图保存失败，请重试（最多10张）';
+  return locale === 'en' ? 'Could not save reference images. Please try again.' : locale === 'ja' ? '参照画像を保存できませんでした。再試行してください。' : '参考图保存失败，请重试';
 }
 
 // Persist image bytes rather than temporary canvas URLs or source-node links.

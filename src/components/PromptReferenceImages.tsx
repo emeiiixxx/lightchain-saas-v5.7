@@ -34,7 +34,7 @@ type Props = {
 export function PromptReferenceImages({ images: storedImages = [], locale, uploads = [], onUpload, onChange, onBusy, onNotify, disabled = false }: Props) {
   const images = storedImages.slice(0, MAX_PROMPT_REFERENCE_IMAGES);
   const t = copy[locale];
-  const limitMessage = locale === 'en' ? 'A prompt supports up to 10 reference images.' : locale === 'ja' ? 'プロンプトの参照画像は最大10枚です。' : '每条提示词最多添加10张参考图';
+  const limitMessage = locale === 'en' ? 'When creating or editing a prompt, you can add up to 10 reference images.' : locale === 'ja' ? 'プロンプトの新規作成・編集時に追加できる参照画像は最大10枚です。' : '提示词库新增或编辑时，最多添加10张参考图';
   const [pickerOpen, setPickerOpen] = useState(false);
   const picker = usePresence(pickerOpen ? true : null);
   const [preview, setPreview] = useState<PromptReferenceImage | null>(null);
