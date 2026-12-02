@@ -77,7 +77,7 @@ export function BatchEditNode({ image, locale, onChange, onMainImages, onReferen
       <div className="fusion-tip batch-edit-tip"><img src={assets.batchTip} alt="" width={20} height={20} /><span>{t.tip}</span></div>
     </header>
     <div className="batch-edit-body">
-      <div className="batch-main-list nodrag nowheel" data-canvas-scroll role="group" aria-label={`${t.main} ${mainImages.length}/${MAX_BATCH_MAIN_IMAGES}`} onWheel={event => event.stopPropagation()}>
+      <div className="batch-main-list nodrag" data-canvas-scroll role="group" aria-label={`${t.main} ${mainImages.length}/${MAX_BATCH_MAIN_IMAGES}`}>
         {mainImages.length < MAX_BATCH_MAIN_IMAGES && <ReferenceSourceMenu addLabel={t.addMain} canvasLabel={t.canvas} onChoose={onMainImages} className="batch-main-card batch-add-main">
           <span className="batch-main-add-tile"><Icon name="batchAdd" size={20} /></span><span className="batch-main-label">{t.addMain}</span>
         </ReferenceSourceMenu>}
@@ -99,7 +99,7 @@ export function BatchEditNode({ image, locale, onChange, onMainImages, onReferen
           </div>
         </div>
         <div className={`fusion-textarea batch-edit-prompt${error ? ' has-error' : ''}`}>
-          <textarea ref={prompt} id={promptId} aria-label={t.prompt} value={settings.prompt} placeholder={t.placeholder} required maxLength={2000} aria-invalid={error} aria-describedby={error ? `${promptId}-error` : undefined} onChange={event => updatePrompt(event.target.value)} onWheel={event => event.stopPropagation()} />
+          <textarea ref={prompt} id={promptId} aria-label={t.prompt} value={settings.prompt} placeholder={t.placeholder} required maxLength={2000} aria-invalid={error} aria-describedby={error ? `${promptId}-error` : undefined} onChange={event => updatePrompt(event.target.value)} />
           <div className="fusion-textarea-footer"><div className="fusion-prompt-actions"><PromptTools value={settings.prompt} onChange={updatePrompt} labels={t} /></div><span className="fusion-counter" aria-label={t.count}>{settings.prompt.length}/2000</span><Button variant="secondary" className="fusion-clear" onClick={() => updatePrompt('')}>{t.clear}</Button></div>
           {error && <p className="sr-only" id={`${promptId}-error`} role="alert">{t.required}</p>}
         </div>

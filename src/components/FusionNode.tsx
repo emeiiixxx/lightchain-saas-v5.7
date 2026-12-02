@@ -106,10 +106,10 @@ export function FusionNode({ image, locale, onChange, onAddMain, onReference, on
         <span className="fusion-reference-summary">{referenceOnly ? referenceText.optional(referenceLimit) : referenceText.added(referenceLimit)}<span className="fusion-reference-current">{references.length}</span>/{referenceLimit}</span>
       </> : merge ? <><span className="merge-count-divider"/><span className="merge-reference-count">{mergeCopy[locale].uploaded(referenceLimit)} <span>{references.length}</span>/{referenceLimit}</span></> : !lingerie && <span className="fusion-reference-count">{references.length} / {referenceLimit}</span>}</span>
         {supportsReferenceSorting && <span className="sr-only" id={`${promptId}-reference-sort`}>{reorderHint}</span>}
-        <div className={`fusion-references${supportsReferenceSorting ? ' fusion-references--sortable nowheel' : ''}`} role={supportsReferenceSorting ? 'group' : undefined} aria-label={supportsReferenceSorting ? t.reference : undefined}
+        <div className={`fusion-references${supportsReferenceSorting ? ' fusion-references--sortable' : ''}`} role={supportsReferenceSorting ? 'group' : undefined} aria-label={supportsReferenceSorting ? t.reference : undefined}
           ref={supportsReferenceSorting ? element => sorting.row('image', element) : undefined}
           data-reference-sorting={supportsReferenceSorting && Boolean(sorting.dragId)}
-          onWheel={supportsReferenceSorting ? event => event.stopPropagation() : undefined}
+          data-canvas-scroll={supportsReferenceSorting ? 'wheel' : undefined}
           onDragOver={supportsReferenceSorting ? event => sorting.over(event, 'image') : undefined}
           onDragLeave={supportsReferenceSorting ? sorting.leave : undefined}
           onDrop={supportsReferenceSorting ? event => sorting.drop(event, 'image') : undefined}>

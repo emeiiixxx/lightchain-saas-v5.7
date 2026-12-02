@@ -475,9 +475,13 @@ function ReactFlowCanvasInstance(props: Props) {
     }}
     onWheelCapture={e => {
       if (copyGesture.current) { e.preventDefault(); e.stopPropagation(); return; }
-      if (!e.ctrlKey && !e.metaKey && !e.altKey && e.target instanceof Element) {
-        const field = e.target.closest('textarea,[data-canvas-scroll]');
-        if (field && field.scrollHeight > field.clientHeight) e.stopPropagation();
+      if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY) || !(e.target instanceof Element)) return;
+      const field = e.target.closest<HTMLElement>('textarea,[data-canvas-scroll]');
+      if (!field || !e.currentTarget.contains(field)) return;
+      const maxScrollTop = field.scrollHeight - field.clientHeight;
+      // Allow one CSS pixel for rounding at fractional canvas zoom levels.
+      if (maxScrollTop > 1 && (e.deltaY < 0 && field.scrollTop > 1 || e.deltaY > 0 && field.scrollTop < maxScrollTop - 1)) {
+        e.stopPropagation();
       }
     }}>
     <ReactFlow<ContentNode, CanvasEdge> nodes={graph.nodes} edges={graph.edges} nodeTypes={nodeTypes} edgeTypes={edgeTypes}

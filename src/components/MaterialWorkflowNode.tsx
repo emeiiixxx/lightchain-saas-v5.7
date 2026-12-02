@@ -205,8 +205,8 @@ export function MaterialWorkflowNode({ node, locale, onChange, onReference, onPr
       {hasPrompt && <div className="fusion-field material-workflow-prompt">
         <div className="material-prompt-heading"><label className="fusion-label" htmlFor={`${id}-prompt`}>{t.prompt}<span className="fusion-required">*</span></label></div>
         <div className="fusion-textarea">
-          <textarea id={`${id}-prompt`} className="nodrag nopan nowheel" value={node.prompt} placeholder={t.placeholder} required maxLength={promptLimit}
-            onChange={event => updatePrompt(event.target.value)} onWheel={event => event.stopPropagation()} />
+          <textarea id={`${id}-prompt`} className="nodrag nopan" value={node.prompt} placeholder={t.placeholder} required maxLength={promptLimit}
+            onChange={event => updatePrompt(event.target.value)} />
           <div className="fusion-textarea-footer">
             <div className="fusion-prompt-actions nodrag nopan"><PromptTools value={node.prompt} onChange={updatePrompt} labels={t} maxLength={promptLimit}
               inlineIcons={{ expand: <NodeIcon src={assets.promptExpand} />, save: <NodeIcon src={assets.promptSave} />, library: <NodeIcon src={assets.promptLibrary} /> }} /></div>
