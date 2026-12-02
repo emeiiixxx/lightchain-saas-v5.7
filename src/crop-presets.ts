@@ -5,10 +5,13 @@ export type CropPreset = {
   id: string; label: string; ratio: number | null; outputWidth?: number; outputHeight?: number;
   kind?: 'commerce'; ratioLabel?: string; outputMimeType?: 'image/png' | 'image/jpeg'; maxOutputBytes?: number;
 };
-export type CustomCropPreset = CropPreset & { outputWidth: number; outputHeight: number };
+export type CustomCropPreset = CropPreset & (
+  | { mode: 'pixels'; outputWidth: number; outputHeight: number }
+  | { mode: 'ratio'; ratioWidth: number; ratioHeight: number; outputWidth?: never; outputHeight?: never }
+);
 
 export const FREE_CROP_PRESET: CropPreset = { id: 'free', label: '自由', ratio: null };
-export const MAX_CUSTOM_CROP_PRESETS = 20;
+export const MAX_CUSTOM_CROP_PRESETS_PER_MODE = 5;
 export const MIN_CUSTOM_CROP_PRESET_EDGE = 100;
 // Custom presets also validate the crop encoder's total-pixel limit before saving.
 export const DEMO_MAX_CUSTOM_CROP_PRESET_EDGE = 10000;
@@ -50,22 +53,51 @@ export function rememberCropPreset(id: string) {
 }
 
 export function customCropPreset(id: string, width: number, height: number): CustomCropPreset {
-  return { id, label: `${width}*${height}`, ratio: width / height, outputWidth: width, outputHeight: height };
+  return { id, mode: 'pixels', label: `${width}*${height}`, ratio: width / height, outputWidth: width, outputHeight: height };
+}
+
+export function customRatioPreset(id: string, width: number, height: number): CustomCropPreset {
+  let divisor = width, remainder = height;
+  while (remainder > 0) [divisor, remainder] = [remainder, divisor % remainder];
+  const ratioWidth = width / divisor, ratioHeight = height / divisor;
+  return { id, mode: 'ratio', label: `${ratioWidth}:${ratioHeight}`, ratio: ratioWidth / ratioHeight, ratioWidth, ratioHeight };
 }
 
 export function readCustomCropPresets(): CustomCropPreset[] {
   try {
-    const saved: unknown = JSON.parse(localStorage.getItem(CROP_PRESETS_STORAGE_KEY) ?? '[]');
+    const stored = localStorage.getItem(CROP_PRESETS_STORAGE_KEY);
+    const saved: unknown = JSON.parse(stored ?? '[]');
     if (!Array.isArray(saved)) return [];
     const ids = new Set<string>();
-    return saved.flatMap(value => {
+    const counts = { pixels: 0, ratio: 0 };
+    const overflow = new Set<number>();
+    const presets = saved.flatMap((value, index) => {
       if (!value || typeof value !== 'object') return [];
-      const { id, outputWidth: width, outputHeight: height } = value;
+      const { id, mode } = value;
+      // Presets saved before ratio support store pixel dimensions without a mode.
+      if (mode !== undefined && mode !== 'pixels' && mode !== 'ratio') return [];
+      const width = mode === 'ratio' ? value.ratioWidth : value.outputWidth;
+      const height = mode === 'ratio' ? value.ratioHeight : value.outputHeight;
       if (typeof id !== 'string' || !id.startsWith('custom:') || ids.has(id)
         || !Number.isSafeInteger(width) || !Number.isSafeInteger(height) || width <= 0 || height <= 0) return [];
       ids.add(id);
-      return [customCropPreset(id, width, height)];
+      // The stored list is newest first. Keep the first five valid presets in each group.
+      const group = mode === 'ratio' ? 'ratio' : 'pixels';
+      if (counts[group] >= MAX_CUSTOM_CROP_PRESETS_PER_MODE) {
+        overflow.add(index);
+        return [];
+      }
+      counts[group]++;
+      return [mode === 'ratio' ? customRatioPreset(id, width, height) : customCropPreset(id, width, height)];
     });
+    if (overflow.size) {
+      try {
+        if (localStorage.getItem(CROP_PRESETS_STORAGE_KEY) === stored) {
+          localStorage.setItem(CROP_PRESETS_STORAGE_KEY, JSON.stringify(saved.filter((_, index) => !overflow.has(index))));
+        }
+      } catch { /* Keep the trimmed list usable if browser storage is read-only. */ }
+    }
+    return presets;
   } catch { return []; }
 }
 

@@ -5,8 +5,8 @@ import { Button } from './ui';
 import { GenerateTaskButton } from './GenerateTaskButton';
 import { ToolbarHoverMenu } from './ToolbarHoverMenu';
 import {
-  CROP_PRESETS_CHANGED_EVENT, CROP_PRESETS_STORAGE_KEY, FREE_CROP_PRESET, MAX_CUSTOM_CROP_PRESETS, MIN_CUSTOM_CROP_PRESET_EDGE, DEMO_MAX_CUSTOM_CROP_PRESET_EDGE,
-  cropPresetGroups, customCropPreset, readCustomCropPresets, saveCustomCropPresets, type CropPreset, type CustomCropPreset,
+  CROP_PRESETS_CHANGED_EVENT, CROP_PRESETS_STORAGE_KEY, FREE_CROP_PRESET, MAX_CUSTOM_CROP_PRESETS_PER_MODE, MIN_CUSTOM_CROP_PRESET_EDGE, DEMO_MAX_CUSTOM_CROP_PRESET_EDGE,
+  cropPresetGroups, customCropPreset, customRatioPreset, readCustomCropPresets, saveCustomCropPresets, type CropPreset, type CustomCropPreset,
 } from '../crop-presets';
 import '../crop-preset-panel.css';
 import { MAX_CROP_OUTPUT_PIXELS } from '../image-crop';
@@ -19,10 +19,10 @@ const copy = {
   ja: { title: 'プリセット', add: 'カスタムを追加', custom: 'カスタムプリセット', general: '汎用', commerce: 'EC商品画像', social: 'SNSカバー', video: '動画カバー', website: 'Webサイトバナー', free: '自由', width: '幅', height: '高さ', cancel: '取消', confirm: '確定', edit: '編集', remove: '削除', more: 'その他の操作', lock: '縦横比を固定', unlock: '縦横比の固定を解除', invalid: '幅と高さに正の整数を入力してください', submit: 'AI生成を開始', busy: '生成中…' },
 };
 
-const presetLimitCopy = {
-  'zh-CN': `最多添加${MAX_CUSTOM_CROP_PRESETS}个自定义预设，请删除后再添加`,
-  en: `You can save up to ${MAX_CUSTOM_CROP_PRESETS} custom presets. Delete one before adding another.`,
-  ja: `カスタムプリセットは${MAX_CUSTOM_CROP_PRESETS}件まで追加できます。削除してから追加してください。`,
+const typeCopy = {
+  'zh-CN': { ratio: '比例', pixels: '像素', ratioGroup: '指定比例', pixelsGroup: '指定像素' },
+  en: { ratio: 'Aspect ratio', pixels: 'Pixels', ratioGroup: 'Aspect ratios', pixelsGroup: 'Pixel dimensions' },
+  ja: { ratio: '比率', pixels: 'ピクセル', ratioGroup: '比率指定', pixelsGroup: 'ピクセル指定' },
 };
 
 const presetDimensionLimitCopy = {
@@ -53,17 +53,23 @@ function dimensionOutOfRange(value: number) {
   return value < MIN_CUSTOM_CROP_PRESET_EDGE || value > DEMO_MAX_CUSTOM_CROP_PRESET_EDGE;
 }
 
-type PresetDraft = { id: string | null; width: string; height: string; ratio: number | null };
+type PresetMode = CustomCropPreset['mode'];
+type PresetDraft = { id: string | null; mode: PresetMode; width: string; height: string; lockedRatio: number | null };
 type Props = { locale: Locale; selectedId: string; onSelect: (preset: CropPreset) => void; submitDisabled: boolean; busy: boolean; onSubmit: () => void; onNotice: (message: string) => void; outputInfo?: ReactNode };
 
 export function CropPresetPanel({ locale, selectedId, onSelect, submitDisabled, busy, onSubmit, onNotice, outputInfo }: Props) {
-  const t = copy[locale], instanceId = useId();
+  const t = copy[locale], types = typeCopy[locale], instanceId = useId();
   const groups = useMemo(() => cropPresetGroups(locale), [locale]);
   const [customPresets, setCustomPresets] = useState(readCustomCropPresets);
+  const presetsByMode = {
+    ratio: customPresets.filter(preset => preset.mode === 'ratio'),
+    pixels: customPresets.filter(preset => preset.mode === 'pixels'),
+  };
   const [browsedGroup, setExpandedGroup] = useState<string | null>();
   const selectedGroup = selectedId === FREE_CROP_PRESET.id ? 'general' : selectedId.split(':', 1)[0];
   const expandedGroup = browsedGroup === undefined ? selectedGroup : browsedGroup;
   const [draft, setDraft] = useState<PresetDraft | null>(null);
+  const [addMenuOpen, setAddMenuOpen] = useState(false);
   const [formError, setFormError] = useState<'invalid' | 'outOfRange' | 'tooManyPixels' | null>(null);
   const [moreId, setMoreId] = useState<string | null>(null);
   const widthInput = useRef<HTMLInputElement>(null);
@@ -72,8 +78,8 @@ export function CropPresetPanel({ locale, selectedId, onSelect, submitDisabled, 
   const groupBeforeDraft = useRef<string | null>(null);
   const hasDraft = draft !== null;
   const validWidth = draft ? positiveInteger(draft.width) : null, validHeight = draft ? positiveInteger(draft.height) : null;
-  const widthError = Boolean(formError && (formError === 'tooManyPixels' || !validWidth || dimensionOutOfRange(validWidth)));
-  const heightError = Boolean(formError && (formError === 'tooManyPixels' || !validHeight || dimensionOutOfRange(validHeight)));
+  const widthError = Boolean(formError && (formError === 'tooManyPixels' || !validWidth || (formError === 'outOfRange' && dimensionOutOfRange(validWidth))));
+  const heightError = Boolean(formError && (formError === 'tooManyPixels' || !validHeight || (formError === 'outOfRange' && dimensionOutOfRange(validHeight))));
   const formErrorId = `${instanceId}-dimension-error`;
   const customExpanded = expandedGroup === 'custom', customBodyId = `${instanceId}-custom`;
 
@@ -89,7 +95,7 @@ export function CropPresetPanel({ locale, selectedId, onSelect, submitDisabled, 
         const selected = next.find(preset => preset.id === selectedId);
         const previous = customPresets.find(preset => preset.id === selectedId);
         if (!selected) { onSelect(FREE_CROP_PRESET); setExpandedGroup(hasDraft ? 'custom' : 'general'); }
-        else if (selected.outputWidth !== previous?.outputWidth || selected.outputHeight !== previous?.outputHeight) onSelect(selected);
+        else if (selected.mode !== previous?.mode || selected.label !== previous?.label) onSelect(selected);
       }
     };
     window.addEventListener('storage', sync);
@@ -134,14 +140,27 @@ export function CropPresetPanel({ locale, selectedId, onSelect, submitDisabled, 
     setCustomPresets(next);
     saveCustomCropPresets(next, instanceId);
   }
-  function beginDraft(preset?: CustomCropPreset) {
+  function hasRoomForPreset(mode: PresetMode) {
+    const limit = MAX_CUSTOM_CROP_PRESETS_PER_MODE;
+    if (presetsByMode[mode].length < limit) return true;
+    const group = mode === 'pixels' ? types.pixelsGroup : types.ratioGroup;
+    onNotice({
+      'zh-CN': `「${group}」最多可添加${limit}个预设，请删除该组预设后再添加`,
+      en: `You can save up to ${limit} presets in ${group}. Delete a preset from this group to add another.`,
+      ja: `「${group}」のプリセットは${limit}件までです。このグループのプリセットを削除してから追加してください。`,
+    }[locale]);
+    return false;
+  }
+  function beginDraft(mode: PresetMode, preset?: CustomCropPreset) {
     if (hasDraft) return;
-    if (!preset && customPresets.length >= MAX_CUSTOM_CROP_PRESETS) { onNotice(presetLimitCopy[locale]); return; }
+    if (!preset && !hasRoomForPreset(mode)) return;
     groupBeforeDraft.current = expandedGroup;
     onNotice('');
     setMoreId(null); setFormError(null);
     setExpandedGroup('custom');
-    setDraft({ id: preset?.id ?? null, width: preset ? String(preset.outputWidth) : '', height: preset ? String(preset.outputHeight) : '', ratio: null });
+    const width = preset?.mode === 'ratio' ? preset.ratioWidth : preset?.outputWidth;
+    const height = preset?.mode === 'ratio' ? preset.ratioHeight : preset?.outputHeight;
+    setDraft({ id: preset?.id ?? null, mode, width: String(width ?? ''), height: String(height ?? ''), lockedRatio: null });
   }
   function changeDimension(field: 'width' | 'height', value: string) {
     if (!/^\d*$/.test(value)) return;
@@ -150,8 +169,8 @@ export function CropPresetPanel({ locale, selectedId, onSelect, submitDisabled, 
       if (!previous) return previous;
       const next = { ...previous, [field]: value };
       const number = positiveInteger(value);
-      if (previous.ratio && number) {
-        const other = Math.max(1, Math.round(field === 'width' ? number / previous.ratio : number * previous.ratio));
+      if (previous.lockedRatio && number) {
+        const other = Math.max(1, Math.round(field === 'width' ? number / previous.lockedRatio : number * previous.lockedRatio));
         next[field === 'width' ? 'height' : 'width'] = String(other);
       }
       return next;
@@ -159,16 +178,18 @@ export function CropPresetPanel({ locale, selectedId, onSelect, submitDisabled, 
   }
   function confirmDraft() {
     if (!draft || !validWidth || !validHeight) { setFormError('invalid'); return; }
-    if (dimensionOutOfRange(validWidth) || dimensionOutOfRange(validHeight)) {
+    if (draft.mode === 'pixels' && (dimensionOutOfRange(validWidth) || dimensionOutOfRange(validHeight))) {
       setFormError('outOfRange'); return;
     }
-    if (validWidth * validHeight > MAX_CROP_OUTPUT_PIXELS) {
+    if (draft.mode === 'pixels' && validWidth * validHeight > MAX_CROP_OUTPUT_PIXELS) {
       setFormError('tooManyPixels'); return;
     }
-    const duplicate = customPresets.find(preset => preset.id !== draft.id && preset.outputWidth === validWidth && preset.outputHeight === validHeight);
+    const createPreset = draft.mode === 'ratio' ? customRatioPreset : customCropPreset;
+    const candidate = createPreset(draft.id ?? `custom:${crypto.randomUUID()}`, validWidth, validHeight);
+    const duplicate = customPresets.find(item => item.id !== draft.id && item.mode === candidate.mode && item.label === candidate.label);
     const editingExisting = draft.id && customPresets.some(item => item.id === draft.id);
-    if (!editingExisting && !duplicate && customPresets.length >= MAX_CUSTOM_CROP_PRESETS) { onNotice(presetLimitCopy[locale]); return; }
-    const preset = duplicate ?? customCropPreset(draft.id ?? `custom:${crypto.randomUUID()}`, validWidth, validHeight);
+    if (!editingExisting && !duplicate && !hasRoomForPreset(draft.mode)) return;
+    const preset = duplicate ?? candidate;
     const next = editingExisting
       ? duplicate ? customPresets.filter(item => item.id !== draft.id) : customPresets.map(item => item.id === draft.id ? preset : item)
       : duplicate ? customPresets : [preset, ...customPresets];
@@ -184,19 +205,21 @@ export function CropPresetPanel({ locale, selectedId, onSelect, submitDisabled, 
     if (selectedId === preset.id) { selectPreset(FREE_CROP_PRESET); setExpandedGroup('general'); }
   }
 
-  const form = draft && <form ref={formRef} className="crop-preset-form" onSubmit={event => { event.preventDefault(); confirmDraft(); }}
+  const ratioDraft = draft?.mode === 'ratio';
+  const form = draft && <form ref={formRef} className="crop-preset-form" data-mode={draft.mode} data-node-id={ratioDraft ? '489:42002' : undefined} onSubmit={event => { event.preventDefault(); confirmDraft(); }}
     onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); cancelDraft(); } }}>
     <div className="crop-preset-form-row">
       <div className="crop-preset-dimensions">
         <label className="crop-preset-input" data-component="Input" data-invalid={widthError || undefined}><span>W</span>
-          <input ref={widthInput} aria-label={`${t.width} (px)`} aria-invalid={widthError || undefined} aria-describedby={widthError ? formErrorId : undefined} inputMode="numeric" autoComplete="off" placeholder={t.width} value={draft.width} onChange={event => changeDimension('width', event.target.value)} />
+          <input ref={widthInput} aria-label={ratioDraft ? `${types.ratio} · ${t.width}` : `${t.width} (px)`} aria-invalid={widthError || undefined} aria-describedby={widthError ? formErrorId : undefined} inputMode="numeric" autoComplete="off" placeholder={t.width} value={draft.width} onChange={event => changeDimension('width', event.target.value)} />
         </label>
-        <Button className="crop-preset-ratio-lock" aria-label={draft.ratio ? t.unlock : t.lock} title={draft.ratio ? t.unlock : t.lock} aria-pressed={Boolean(draft.ratio)}
-          disabled={!draft.ratio && (!validWidth || !validHeight)} onClick={() => setDraft(previous => previous ? { ...previous, ratio: previous.ratio ? null : validWidth! / validHeight! } : null)}>
-          <PresetIcon name={draft.ratio ? 'locked' : 'unlocked'} size={16} />
-        </Button>
+        {ratioDraft ? <span className="crop-preset-ratio-separator" aria-hidden="true">:</span> :
+          <Button className="crop-preset-ratio-lock" aria-label={draft.lockedRatio ? t.unlock : t.lock} title={draft.lockedRatio ? t.unlock : t.lock} aria-pressed={Boolean(draft.lockedRatio)}
+            disabled={!draft.lockedRatio && (!validWidth || !validHeight)} onClick={() => setDraft(previous => previous ? { ...previous, lockedRatio: previous.lockedRatio ? null : validWidth! / validHeight! } : null)}>
+            <PresetIcon name={draft.lockedRatio ? 'locked' : 'unlocked'} size={16} />
+          </Button>}
         <label className="crop-preset-input" data-component="Input" data-invalid={heightError || undefined}><span>H</span>
-          <input aria-label={`${t.height} (px)`} aria-invalid={heightError || undefined} aria-describedby={heightError ? formErrorId : undefined} inputMode="numeric" autoComplete="off" placeholder={t.height} value={draft.height} onChange={event => changeDimension('height', event.target.value)} />
+          <input aria-label={ratioDraft ? `${types.ratio} · ${t.height}` : `${t.height} (px)`} aria-invalid={heightError || undefined} aria-describedby={heightError ? formErrorId : undefined} inputMode="numeric" autoComplete="off" placeholder={t.height} value={draft.height} onChange={event => changeDimension('height', event.target.value)} />
         </label>
       </div>
       <div className="crop-preset-form-actions">
@@ -207,11 +230,31 @@ export function CropPresetPanel({ locale, selectedId, onSelect, submitDisabled, 
     {formError && <p id={formErrorId} className="crop-preset-error" role="alert">{formError === 'outOfRange' ? presetDimensionLimitCopy[locale] : formError === 'tooManyPixels' ? presetPixelLimitCopy[locale] : t.invalid}</p>}
   </form>;
 
+  function renderCustomRow(preset: CustomCropPreset) {
+    if (draft?.id === preset.id) return <div key={preset.id}>{form}</div>;
+    return <div key={preset.id} className="crop-custom-preset" data-selected={selectedId === preset.id} data-menu-open={moreId === preset.id} data-disabled={hasDraft || undefined}>
+      <Button className="crop-custom-preset-select" disabled={hasDraft} aria-pressed={selectedId === preset.id} onClick={() => selectPreset(preset)}>
+        <span>{preset.mode === 'ratio' ? preset.label : `${preset.outputWidth}×${preset.outputHeight} px`}</span>
+      </Button>
+      {!hasDraft && <ToolbarHoverMenu label={t.more} icon={<PresetIcon name="more" size={16} />} iconOnly openOnHover={false} chevron={null} group={instanceId} nodeId="32:4006"
+        className="crop-preset-more-control" open={moreId === preset.id} onOpenChange={value => setMoreId(current => value ? preset.id : current === preset.id ? null : current)}
+        items={[
+          { label: t.edit, icon: <span className="crop-preset-menu-icon-slot"><PresetIcon name="edit" size={16} /></span>, onSelect: () => beginDraft(preset.mode, preset) },
+          { label: t.remove, icon: <PresetIcon name="delete" />, onSelect: () => removePreset(preset) },
+        ]} />}
+    </div>;
+  }
+
   return <aside ref={panelRef} className="crop-preset-panel" aria-label={t.title} data-node-id="8:641" lang={locale}>
     <header className="crop-preset-header"><h2>{t.title}</h2>
-      <Button className="crop-preset-add" disabled={Boolean(draft) || busy} onClick={() => beginDraft()}><PresetIcon name="add" size={16} />{t.add}</Button>
+      <ToolbarHoverMenu className="crop-preset-add-menu" label={t.add} icon={<PresetIcon name="add" size={16} />} chevron={null}
+        group={instanceId} openOnHover={false} disabled={hasDraft || busy} open={addMenuOpen && !hasDraft && !busy} onOpenChange={setAddMenuOpen}
+        items={[
+          { label: types.ratio, icon: null, onSelect: () => beginDraft('ratio') },
+          { label: types.pixels, icon: null, onSelect: () => beginDraft('pixels') },
+        ]} />
     </header>
-    <div className="crop-preset-scroll" inert={busy}>
+    <div className="crop-preset-scroll" inert={busy} onScroll={() => { if (moreId) setMoreId(null); }}>
       {(draft || customPresets.length > 0) && <section className="crop-preset-group crop-custom-presets" aria-label={t.custom} data-expanded={customExpanded} data-node-id="26:2478">
         <Button className="crop-preset-accordion" disabled={hasDraft} aria-expanded={customExpanded} aria-controls={customBodyId} onClick={() => toggleGroup('custom')}>
           <span>{t.custom}</span><PresetIcon name={customExpanded ? 'chevron-down' : 'chevron-right'} size={16} />
@@ -219,17 +262,16 @@ export function CropPresetPanel({ locale, selectedId, onSelect, submitDisabled, 
         <div id={customBodyId} className="crop-preset-group-body" aria-hidden={!customExpanded} inert={!customExpanded}>
           <div className="crop-preset-group-clip"><div className="crop-preset-options crop-custom-preset-body">
           {draft && !draft.id && form}
-          {customPresets.length > 0 && <div className="crop-custom-preset-list" onScroll={() => { if (moreId) setMoreId(null); }}>
-          {customPresets.map(preset => draft?.id === preset.id ? <div key={preset.id}>{form}</div> :
-            <div key={preset.id} className="crop-custom-preset" data-selected={selectedId === preset.id} data-menu-open={moreId === preset.id} data-disabled={hasDraft || undefined}>
-              <Button className="crop-custom-preset-select" disabled={hasDraft} aria-pressed={selectedId === preset.id} onClick={() => selectPreset(preset)}><span>{preset.outputWidth}×{preset.outputHeight} px</span></Button>
-              {!hasDraft && <ToolbarHoverMenu label={t.more} icon={<PresetIcon name="more" size={16} />} iconOnly openOnHover={false} chevron={null} group={instanceId} nodeId="32:4006"
-                className="crop-preset-more-control" open={moreId === preset.id} onOpenChange={value => setMoreId(current => value ? preset.id : current === preset.id ? null : current)}
-                items={[
-                  { label: t.edit, icon: <span className="crop-preset-menu-icon-slot"><PresetIcon name="edit" size={16} /></span>, onSelect: () => beginDraft(preset) },
-                  { label: t.remove, icon: <PresetIcon name="delete" />, onSelect: () => removePreset(preset) },
-                ]} />}
-            </div>)}
+          {customPresets.length > 0 && <div className="crop-custom-preset-list">
+            {(['pixels', 'ratio'] as const).map(mode => {
+              const presets = presetsByMode[mode];
+              if (!presets.length) return null;
+              const heading = mode === 'pixels' ? types.pixelsGroup : types.ratioGroup;
+              return <div key={mode} role="group" aria-label={heading} className="crop-custom-preset-section">
+                <h3>{heading}</h3>
+                {presets.map(renderCustomRow)}
+              </div>;
+            })}
           </div>}
           </div></div>
         </div>

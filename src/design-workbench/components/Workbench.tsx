@@ -1130,7 +1130,7 @@ export function Workbench({ board, open, onOpenChange, phase, onUpload, onReplac
         const now = new Date();
         const time = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
         const record: GenerationRecord = {
-          id: crypto.randomUUID(), title: '智能裁图', time, sourceId: source.id,
+          id: crypto.randomUUID(), title: '智能裁图', time, sourceId: source.id, cropPresetId: result.preset.id,
           supportsPrompt: false, replayable: false, count: 1,
           ratio: result.preset.kind === 'commerce' ? result.preset.ratioLabel
             : result.preset.id === 'free' ? '自由' : result.preset.label,

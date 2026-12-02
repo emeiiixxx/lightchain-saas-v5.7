@@ -7,8 +7,8 @@ import { TagChip } from '../../components/TagChip';
 export function GenerationRecordTags({ record, active = true, disabled = false }: { record: GenerationRecord; active?: boolean; disabled?: boolean }) {
   const { t, locale } = useLocale();
   const isCrop = record.title === '智能裁图';
-  // Custom crop records keep the selected W*H value in ratio, including saved history.
-  const isCustomCrop = isCrop && /^\d+\*\d+$/.test(record.ratio ?? '');
+  // Older custom pixel records only contain their W*H label.
+  const isCustomCrop = isCrop && (record.cropPresetId?.startsWith('custom:') || /^\d+\*\d+$/.test(record.ratio ?? ''));
   const showCount = !isCrop && !record.textEdit && record.title !== '文字编辑';
   const duplicateCropSize = isCrop && !!record.ratio && record.resolution === `${record.ratio}px`;
   const tags = recordDisplayTags(record, locale);

@@ -33,7 +33,7 @@ export type GenerationRecord = {
   /** Local showcase outputs used when replaying a simulated feature. */
   demoOutputUrls?: string[];
   supportsPrompt?: boolean; printMode?: 'position' | 'repeat';
-  sourceId?: string; replayable?: boolean; resultRatio?: string;
+  sourceId?: string; replayable?: boolean; resultRatio?: string; cropPresetId?: string;
   id: string; title: string; time: string; prompt?: string; pending?: boolean; generating?: boolean; failed?: boolean; ratio?: string; resolution?: string;
   tags: { label: string; image?: string; color?: string }[];
   count?: number;

@@ -10,10 +10,11 @@ type Props = {
   icon: ReactNode;
   chevron: ReactNode;
   group: string;
-  nodeId: string;
+  nodeId?: string;
   items: { label: string; icon: ReactNode; trailing?: ReactNode; submenu?: ToolbarSubmenuContent; disabled?: boolean; onSelect: () => void }[];
   iconOnly?: boolean;
   openOnHover?: boolean;
+  disabled?: boolean;
   className?: string;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
@@ -21,7 +22,7 @@ type Props = {
 
 // Beta MenuTrigger + DropdownMenuContent. The popover escapes canvas transforms
 // and toolbar overflow; v5.4's hover delay bridges the trigger and menu.
-export function ToolbarHoverMenu({ label, icon, chevron, group, nodeId, items, iconOnly = false, openOnHover = true, className = '', open: controlledOpen, onOpenChange }: Props) {
+export function ToolbarHoverMenu({ label, icon, chevron, group, nodeId, items, iconOnly = false, openOnHover = true, disabled = false, className = '', open: controlledOpen, onOpenChange }: Props) {
   const [internalOpen, setInternalOpen] = useState(false);
   const [activeSubmenu, setActiveSubmenu] = useState<string | null>(null);
   const open = controlledOpen ?? internalOpen;
@@ -97,6 +98,7 @@ export function ToolbarHoverMenu({ label, icon, chevron, group, nodeId, items, i
   }, [shown.value, close]);
 
   function expand(focus?: 'first' | 'last') {
+    if (disabled) return;
     hover.cancel();
     document.dispatchEvent(new CustomEvent('lc-toolbar-menu-open', { detail: { group, id } }));
     setOpen(true);
@@ -107,7 +109,7 @@ export function ToolbarHoverMenu({ label, icon, chevron, group, nodeId, items, i
   }
 
   return <div ref={anchor} className={`toolbar-hover-control ${className}`} data-overlay>
-    <Button className={`toolbar-hover-trigger${iconOnly ? ' toolbar-hover-trigger--icon' : ''}`} aria-label={label} title={iconOnly ? label : undefined} aria-haspopup="menu" aria-expanded={open} aria-controls={id}
+    <Button className={`toolbar-hover-trigger${iconOnly ? ' toolbar-hover-trigger--icon' : ''}`} disabled={disabled} aria-label={label} title={iconOnly ? label : undefined} aria-haspopup="menu" aria-expanded={open} aria-controls={id}
       onPointerEnter={event => { if (openOnHover && event.pointerType !== 'touch') expand(); }}
       onPointerLeave={event => { if (openOnHover && !contains(event.relatedTarget)) hover.schedule(); }}
       onClick={event => { if (!openOnHover && open) close(); else expand(event.detail === 0 ? 'first' : undefined); }}
