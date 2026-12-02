@@ -5,7 +5,7 @@ import type { Locale } from './i18n';
 import type { PromptCategoryDraftChanges } from './usePromptCategoryDrafts';
 import { MAX_CUSTOM_PROMPT_CATEGORIES, getCustomPromptCategoryCount, normalizePromptCategory, orderCustomPromptCategories, promptCategoryCopy, promptCategoryNameError, resolveCustomPromptCategory } from './prompt-categories';
 import { ROLE_MODEL_PRESETS_VERSION, roleModelPresets } from './prompt-role-presets';
-import { characterOutfitPreset } from './prompt-character-presets';
+import { characterOutfitLegacyContent, characterOutfitMedia, characterOutfitPreset } from './prompt-character-presets';
 import { readPromptCoverDataUrl } from './prompt-cover-image';
 
 const DATABASE = 'lc-v57-prompt-library';
@@ -16,6 +16,7 @@ const ROLE_MODEL_PRESETS_MARKER = 'seed:role-model-presets';
 const ROLE_MODEL_CATEGORY_MARKER = 'migration:role-model-category-v1';
 const ROLE_MODEL_COVERS_MARKER = 'seed:role-model-covers-v1';
 const CHARACTER_OUTFIT_MARKER = 'seed:character-outfit-v1';
+const CHARACTER_OUTFIT_MEDIA_MARKER = 'seed:character-outfit-media-v1';
 const roleModelCoverFiles = [
   'asian-female', 'white-female', 'latina-female', 'black-female',
   'asian-male', 'white-male', 'latino-male', 'black-male',
@@ -236,7 +237,7 @@ async function initializePromptPresets(): Promise<void> {
               entries = [...entries, ...validate([characterOutfitPreset])];
               changed = true;
             }
-            // Seed once, without a cover; later user edits or deletion stay intact.
+            // Seed once; bundled media loads separately without blocking the library.
             store.put(true, CHARACTER_OUTFIT_MARKER);
           }
           if (changed) store.put(pack(entries), SNAPSHOT);
@@ -270,12 +271,12 @@ function notifyPromptLibraryChanged(reason: string): void {
   catch { /* BroadcastChannel and same-document notifications do not require localStorage. */ }
 }
 
-async function readRoleModelCoversMarker(): Promise<boolean> {
+async function readPresetMediaMarker(marker: string): Promise<boolean> {
   const db = await openDatabase();
   return new Promise((resolve, reject) => {
     try {
       const tx = db.transaction(STORE, 'readonly');
-      const request = tx.objectStore(STORE).get(ROLE_MODEL_COVERS_MARKER);
+      const request = tx.objectStore(STORE).get(marker);
       tx.oncomplete = () => { db.close(); resolve(request.result === true); };
       tx.onabort = () => { db.close(); reject(tx.error ?? request.error ?? new Error('Cover marker read aborted')); };
     } catch (error) { db.close(); reject(error); }
@@ -324,7 +325,7 @@ let coversInitialized = false;
 function initializeRoleModelCovers(): Promise<void> {
   if (coversInitialized) return Promise.resolve();
   if (!coverInitialization) coverInitialization = (async () => {
-    if (await readRoleModelCoversMarker()) { coversInitialized = true; return; }
+    if (await readPresetMediaMarker(ROLE_MODEL_COVERS_MARKER)) { coversInitialized = true; return; }
     // Fetch and convert every cover before opening the write transaction. BASE_URL
     // is shared by the parent and workbench bundles, including GitHub Pages builds.
     const coverEntries = await Promise.all(roleModelCoverFiles.map(async ({ id, path }) =>
@@ -337,6 +338,68 @@ function initializeRoleModelCovers(): Promise<void> {
     // Failed requests/transactions leave the marker unset and can retry on a later refresh.
   }).finally(() => { coverInitialization = undefined; });
   return coverInitialization;
+}
+
+async function commitCharacterOutfitMedia(coverUrl: string, referenceImages: PromptReferenceImage[]): Promise<boolean> {
+  const db = await openDatabase();
+  return new Promise((resolve, reject) => {
+    try {
+      const tx = db.transaction(STORE, 'readwrite');
+      const store = tx.objectStore(STORE);
+      const snapshotRequest = store.get(SNAPSHOT);
+      const markerRequest = store.get(CHARACTER_OUTFIT_MEDIA_MARKER);
+      let completedReads = 0, changed = false, failure: unknown;
+      const commit = () => {
+        if (++completedReads !== 2) return;
+        try {
+          if (markerRequest.result === true) return;
+          const snapshot = snapshotRequest.result as Snapshot | undefined;
+          if (!snapshot?.migratedV57Libraries) throw new Error('Prompt library is not initialized');
+          const entries = unpack(snapshot).map(entry => {
+            if (entry.id !== characterOutfitPreset.id) return entry;
+            const needsReferences = !entry.referenceImages?.length;
+            if (entry.coverUrl && !needsReferences) return entry;
+            changed = true;
+            // Fill only missing media on the current record. Preserve edits made
+            // while loading, and never recreate a deleted preset.
+            return {
+              ...entry,
+              coverUrl: entry.coverUrl || coverUrl,
+              referenceImages: needsReferences ? referenceImages : entry.referenceImages,
+              content: needsReferences && entry.content === characterOutfitLegacyContent ? characterOutfitPreset.content : entry.content,
+            };
+          });
+          if (changed) store.put(pack(entries), SNAPSHOT);
+          store.put(true, CHARACTER_OUTFIT_MEDIA_MARKER);
+        } catch (error) { failure = error; tx.abort(); }
+      };
+      snapshotRequest.onsuccess = commit;
+      markerRequest.onsuccess = commit;
+      tx.oncomplete = () => { db.close(); resolve(changed); };
+      tx.onabort = () => { db.close(); reject(failure ?? tx.error ?? snapshotRequest.error ?? markerRequest.error ?? new Error('Preset media initialization aborted')); };
+    } catch (error) { db.close(); reject(error); }
+  });
+}
+
+let characterMediaInitialization: Promise<void> | undefined;
+let characterMediaInitialized = false;
+function initializeCharacterOutfitMedia(): Promise<void> {
+  if (characterMediaInitialized) return Promise.resolve();
+  if (!characterMediaInitialization) characterMediaInitialization = (async () => {
+    if (await readPresetMediaMarker(CHARACTER_OUTFIT_MEDIA_MARKER)) { characterMediaInitialized = true; return; }
+    const [coverUrl, references] = await Promise.all([
+      readPromptCoverDataUrl(`${import.meta.env.BASE_URL}${characterOutfitMedia.coverPath}`),
+      Promise.all(characterOutfitMedia.references.map(async ({ path, ...reference }) => ({
+        ...reference, url: await readPromptCoverDataUrl(`${import.meta.env.BASE_URL}${path}`),
+      }))),
+    ]);
+    const changed = await commitCharacterOutfitMedia(coverUrl, validateReferenceImages(references)!);
+    characterMediaInitialized = true;
+    if (changed) notifyPromptLibraryChanged('character-outfit-media-v1');
+  })().catch(() => {
+    // Keep opening and saving available; retry failed asset loads next time.
+  }).finally(() => { characterMediaInitialization = undefined; });
+  return characterMediaInitialization;
 }
 
 let migration: Promise<void> | undefined;
@@ -491,6 +554,7 @@ async function updatePromptLibrary<T>(
 export async function loadPromptLibrary(): Promise<PromptLibraryState> {
   await initialize();
   void initializeRoleModelCovers();
+  void initializeCharacterOutfitMedia();
   return (await updatePromptLibrary(state => ({ state, result: undefined }), 'category-registry')).state;
 }
 
@@ -553,6 +617,7 @@ function registerPendingCategories(current: string[], pending: string[], locale:
 export async function persistPromptLibrary(entries: PromptEntry[], baseline: PromptEntry[], options: PromptSaveOptions = {}): Promise<PromptLibraryState> {
   await initialize();
   void initializeRoleModelCovers();
+  void initializeCharacterOutfitMedia();
   const next = validate(entries), before = validate(baseline);
   return (await updatePromptLibrary(current => {
     const remap = (records: PromptEntry[]) => options.categoryIdentities ? records.map(entry => {
