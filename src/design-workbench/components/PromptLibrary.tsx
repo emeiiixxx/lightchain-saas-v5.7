@@ -1,3 +1,4 @@
+import { promptReferenceSaveError } from '../../prompt-reference-save';
 import { copyPromptToClipboard } from '../../prompt-clipboard';
 // Adapted from the v5.3 PromptTools component; v5.4 adds optional prompt covers.
 import { useEffect, useId, useLayoutEffect, useRef, useState, type RefObject } from 'react';
@@ -42,7 +43,7 @@ export function SavePrompt({anchor,phase,entries,uploads,onUpload,onNotify,onClo
    try{
      setBusy(true);
      await onSave(name.trim(),selectedCategory,coverUrl,{locale});
-   }finally{saving.current=false;setBusy(false);}
+   }catch{onNotify(promptReferenceSaveError(locale),'error');}finally{saving.current=false;setBusy(false);}
  };
  useLayoutEffect(()=>{const el=ref.current!;el.showPopover();let frame=0;const place=()=>{const r=anchor.getBoundingClientRect();el.style.left=`${Math.max(8,Math.min(r.left,innerWidth-el.offsetWidth-8))}px`;el.style.top=`${Math.max(8,r.top-el.offsetHeight-8>=8?r.top-el.offsetHeight-8:Math.min(r.bottom+8,innerHeight-el.offsetHeight-8))}px`;frame=requestAnimationFrame(place);};place();el.querySelector('input')?.focus({preventScroll:true});return()=>cancelAnimationFrame(frame);},[anchor]);
  useEffect(()=>{const outside=(e:PointerEvent)=>{if(!saving.current&&!coverReading.current&&!pickerActive.current&&!confirmationActive.current&&e.target instanceof Node&&!ref.current?.contains(e.target)&&!anchor.contains(e.target))onClose();};document.addEventListener('pointerdown',outside,true);return()=>document.removeEventListener('pointerdown',outside,true);},[anchor,onClose]);

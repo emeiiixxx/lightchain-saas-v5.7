@@ -1,3 +1,4 @@
+import { preparePromptReferences } from '../../prompt-reference-save';
 import { usePromptClipboardPaste } from '../../components/usePromptClipboardPaste';
 import { applyPromptReferences } from '../../prompt-reference-application';
 import { usePromptReferenceSelection } from '../../components/PromptReferenceSelection';
@@ -268,7 +269,7 @@ export function QuickEditComposer({ board, image, phase, onClose, onSubmit, uplo
     {referenceSelection}
     {promptPaste.referenceSelection}
     {shownSavePrompt.value && createPortal(<SavePrompt customCategories={customCategories} categoryIdentities={categoryIdentities} createCategory={createCategory} manageCategories={manageCategories} anchor={shownSavePrompt.value} phase={shownSavePrompt.phase} entries={savedPrompts} uploads={uploads} onUpload={onUpload} onNotify={onNotify} onClose={() => setSavePromptAnchor(null)} onSave={async (name, category, coverUrl, options) => {
-      const result = await storePrompts([{ id: crypto.randomUUID(), name, content: value.trim(), category, coverUrl }, ...savedPrompts], savedPrompts, options);
+      const result = await storePrompts([{ id: crypto.randomUUID(), name, content: value.trim(), category, coverUrl, referenceImages: await preparePromptReferences(references) }, ...savedPrompts], savedPrompts, options);
       if (result.ok) { setSavePromptAnchor(null); onNotify(promptSavedMessage(locale), 'success', { durationMs: PROMPT_SAVED_TOAST_DURATION_MS }); }
       else onNotify(result.message, 'error');
       return result;
