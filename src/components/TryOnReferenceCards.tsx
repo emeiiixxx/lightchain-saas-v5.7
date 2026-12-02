@@ -40,7 +40,7 @@ function ReferenceCard({ target, locale, images, onPick, onChange, onUpload }: P
     <input ref={input} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={event => { void upload(Array.from(event.target.files || [])); event.target.value = ''; }} />
     {selected ? <div className="tryon-reference-selected">
       <ProgressiveImage src={selected.url} alt={selected.name} />
-      <div className="tryon-reference-actions"><Button variant="tonal" aria-label={t.replace} disabled={reading} onClick={() => onPick(target)}><Icon name="fusionAddImage" size={20} /></Button><Button variant="tonal" aria-label={t.remove} disabled={reading} onClick={() => onChange(target, [])}><Icon name="contextTrash" size={20} /></Button></div>
+      <div className="tryon-reference-actions"><Button variant="tonal" aria-label={t.replace} disabled={reading} onClick={() => onPick(target)}><Icon name="fusionAddImage" size={20} /></Button><Button variant="tonal" aria-label={t.remove} showTooltip={false} disabled={reading} onClick={() => onChange(target, [])}><Icon name="contextTrash" size={20} /></Button></div>
       <span className="tryon-reference-caption">{t[target]}</span>
     </div> : <div className="tryon-reference-entry">
       <Icon name="fusionAddImage" size={32} className="tryon-reference-upload-icon" />

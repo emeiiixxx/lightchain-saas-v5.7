@@ -43,7 +43,7 @@
 .fusion-references--sortable .fusion-reference-wrap[data-dragging='true']::after { opacity: 1; }
 .fusion-references--sortable[data-reference-sorting='true'] { cursor: pointer; }
 .fusion-references--sortable[data-reference-sorting='true'] .fusion-reference-wrap .fusion-reference-remove { opacity: 0; pointer-events: none; }
-.fusion-reference-number { position: absolute; left: 4px; bottom: 4px; display: flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 999px; background: var(--brand-primary); color: var(--text-on-brand-black); font-size: 12px; line-height: 16px; pointer-events: none; }
+.fusion-reference-number { position: absolute; left: 4px; bottom: 4px; pointer-events: none; }
 @media (prefers-reduced-motion: reduce) { .fusion-references--sortable .fusion-reference-wrap, .fusion-references--sortable .fusion-reference-wrap::after, .fusion-references--sortable .fusion-reference-wrap .fusion-reference-remove { transition: none; } }
 .fusion-textarea { display: flex; flex-direction: column; gap: 8px; height: 160px; padding: 8px; border: 1px solid var(--border-weak); border-radius: 12px; background: var(--control-fill-default); }
 .fusion-textarea:hover { border-color: var(--border-strong); }
@@ -118,9 +118,9 @@
 .reference-only-node .fusion-reference { position: relative; }
 .reference-only-node .fusion-reference-guide-preview { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: .7; pointer-events: none; }
 /* Figma 202:13587: Ghost IconButton M, 32px target and 20px marker artwork. */
-.reference-only-node .fusion-reference-hover { --text-secondary: #e3e8e8; position: absolute; z-index: 1; inset: 0; display: flex; align-items: center; justify-content: center; border-radius: 12px; background: var(--surface-media-overlay); -webkit-backdrop-filter: blur(var(--background-blur-s)); backdrop-filter: blur(var(--background-blur-s)); opacity: 0; pointer-events: none; transition: opacity 200ms ease-out; }
-.reference-only-node .fusion-reference-hover .fusion-reference-guide { width: 32px; min-width: 32px; height: 32px; min-height: 32px; padding: 0; border: 0; border-radius: var(--radius-base); color: var(--text-secondary); background: transparent; pointer-events: none; }
-.reference-only-node .fusion-reference-hover .fusion-reference-guide:hover { background: var(--state-hover); }
+.reference-only-node .fusion-reference-hover { position: absolute; z-index: 1; inset: 0; display: flex; align-items: center; justify-content: center; border-radius: 12px; background: var(--surface-media-overlay); -webkit-backdrop-filter: blur(var(--background-blur-s)); backdrop-filter: blur(var(--background-blur-s)); opacity: 0; pointer-events: none; transition: opacity 200ms ease-out; }
+.reference-only-node .fusion-reference-hover .fusion-reference-guide { width: 32px; min-width: 32px; height: 32px; min-height: 32px; padding: 0; border: 0; border-radius: var(--radius-base); color: var(--text-on-brand-white); background: transparent; pointer-events: none; }
+.reference-only-node .fusion-reference-hover .fusion-reference-guide:hover { color: var(--text-on-brand-white); background: var(--state-hover); }
 .reference-only-node .fusion-reference-wrap:is(:hover, :focus-within) .fusion-reference-hover { opacity: 1; }
 .reference-only-node .fusion-reference-wrap:is(:hover, :focus-within) .fusion-reference-guide { pointer-events: auto; }
 .reference-only-node .fusion-references--sortable .fusion-reference-wrap .fusion-reference-remove { top: -4px; right: -4px; }

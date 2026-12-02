@@ -1,7 +1,11 @@
+import { usePromptClipboardPaste } from './usePromptClipboardPaste';
+import { BadgeCounter } from './BadgeCounter';
+import { applyPromptReferences } from '../prompt-reference-application';
 import { iconAssetUrl } from '../inline-icons';
 import { canvasMediaDisplayName } from '../canvas-media-filename';
 import { useEffect, useId, useRef, type CSSProperties } from 'react';
 import type { Locale } from '../i18n';
+import type { PromptReferenceImage } from '../prompt-types';
 import { canGenerateVideoWorkflow, videoReferenceLimits, videoWorkflowReferences, videoWorkflowSize, videoWorkflowTitle, type VideoReference, type VideoWorkflow } from '../video-workflow';
 import { videoNodeAssetSets, videoSettingsIcon } from '../video-node-assets';
 import { Button, Icon } from './ui';
@@ -99,6 +103,23 @@ export function VideoWorkflowNode({ node, locale, onChange, onMain, onReference,
   }, []);
 
   function updatePrompt(value: string) { onChange({ prompt: value.slice(0, promptLimit) }); }
+  const promptImages: VideoReference[] = frames
+    ? [...(node.main ? [{ ...node.main, kind: 'image' as const }] : []), ...(node.endFrame ? [node.endFrame] : [])]
+    : references.filter(reference => reference.kind === 'image');
+  function applyPrompt(prompt: string, images: PromptReferenceImage[], mode: 'replace' | 'append') {
+    const nextImages = applyPromptReferences<VideoReference>(promptImages, images.map(image => ({ ...image, kind: 'image' })), mode);
+    if (frames) {
+      onChange({ prompt, main: nextImages[0], endFrame: nextImages[1] });
+    } else {
+      // Keep every existing reference (including videos) in order when appending.
+      const next = mode === 'append'
+        ? [...references, ...nextImages.slice(promptImages.length)]
+        : [...nextImages, ...references.filter(reference => reference.kind === 'video')];
+      const main = nextImages.find(reference => reference.id === node.main?.id);
+      onChange({ prompt, main, references: next.filter(reference => reference.id !== main?.id),
+        referenceOrder: next.map(reference => reference.id) });
+    }
+  }
   function generate() {
     if (!canGenerate) return;
     onGenerate();
@@ -130,8 +151,8 @@ export function VideoWorkflowNode({ node, locale, onChange, onMain, onReference,
         }}>
         {reference.kind === 'video' ? <><video src={reference.url} muted playsInline preload="metadata" draggable={false} /><span className="video-reference-video-mark" aria-hidden="true"><NodeIcon src={referenceVideoIcon} size={12} /></span></> : <ProgressiveImage src={reference.url} alt={canvasMediaDisplayName(reference.name)} width={reorder ? 64 : 48} height={reorder ? 64 : 48} />}
       </button>
-      {reorder && <span className="video-reference-number" aria-hidden="true">{index + 1}</span>}
-      <Button variant="tonal" className="video-reference-remove" title={t.remove} aria-label={t.remove + ' ' + canvasMediaDisplayName(reference.name)} onClick={onRemove}><Icon name="close" size={12} /></Button>
+      {reorder && <BadgeCounter size="m" className="video-reference-number" aria-hidden="true" value={index + 1}/>}
+      <Button variant="tonal" className="video-reference-remove" showTooltip={false} title={t.remove} aria-label={t.remove + ' ' + canvasMediaDisplayName(reference.name)} onClick={onRemove}><Icon name="close" size={12} /></Button>
     </div>;
   }
   function referenceSection(kind: VideoReference['kind']) {
@@ -150,6 +171,9 @@ export function VideoWorkflowNode({ node, locale, onChange, onMain, onReference,
     </div>;
   }
 
+  const promptPaste = usePromptClipboardPaste({ locale, value: node.prompt, maxLength: promptLimit,
+    referenceLimit: frames ? 2 : videoReferenceLimits.image, referenceCount: promptImages.length,
+    onApply: (text, images) => applyPrompt(text, images, 'append') });
   return <section ref={root} className="fusion-node video-workflow-node" style={videoWorkflowSize(node)} data-mode={node.mode} data-overlay data-node-id={designId} aria-label={title}>
     <header className="fusion-header video-workflow-header"><h2>{title}</h2><div className="fusion-tip"><img src={assets.tip} alt="" draggable={false} /><span>{frames ? t.framesTip : t.longTip}</span></div></header>
     <div className="fusion-content video-workflow-content">
@@ -172,9 +196,9 @@ export function VideoWorkflowNode({ node, locale, onChange, onMain, onReference,
       <div className="fusion-field video-workflow-prompt">
         <div className="video-workflow-prompt-heading"><label className="fusion-label" htmlFor={promptId}>{t.prompt}<span className="fusion-required">*</span></label>{expansionControl}</div>
         <div className="fusion-textarea">
-          <textarea id={promptId} value={node.prompt} placeholder={t.placeholder} required maxLength={promptLimit} onChange={event => updatePrompt(event.target.value)} />
+          <textarea onPaste={promptPaste.onPaste} id={promptId} value={node.prompt} placeholder={t.placeholder} required maxLength={promptLimit} onChange={event => updatePrompt(event.target.value)} />
           <div className="fusion-textarea-footer">
-            <div className="fusion-prompt-actions"><PromptTools value={node.prompt} onChange={updatePrompt} labels={t} maxLength={promptLimit} expandedHeaderAction={expansionControl} inlineIcons={{ expand: <NodeIcon src={assets.promptExpand} />, save: <NodeIcon src={assets.promptSave} />, library: <NodeIcon src={assets.promptLibrary} /> }} /></div>
+            <div className="fusion-prompt-actions"><PromptTools onPaste={promptPaste.onPaste} value={node.prompt} onChange={updatePrompt} labels={t} maxLength={promptLimit} referenceLimit={frames ? 2 : videoReferenceLimits.image} referenceSlotsUsed={promptImages.length} replaceReferenceSlotsUsed={Math.min(1,promptImages.length)} onApplyPrompt={applyPrompt} expandedHeaderAction={expansionControl} inlineIcons={{ expand: <NodeIcon src={assets.promptExpand} />, save: <NodeIcon src={assets.promptSave} />, library: <NodeIcon src={assets.promptLibrary} /> }} /></div>
             <div className="video-prompt-assist">
               <span className="fusion-counter" aria-label={t.count}>{node.prompt.length}/{promptLimit}</span>
             </div>
@@ -192,6 +216,7 @@ export function VideoWorkflowNode({ node, locale, onChange, onMain, onReference,
     <footer className="fusion-node-action video-workflow-action">
       <GenerateTaskButton label={t.generate} cost="999" costIcon={<NodeIcon src={videoNodeAssetSets.framesEmpty.generateStar} />} className="fusion-generate" disabled={!canGenerate} onClick={generate} />
     </footer>
+    {promptPaste.referenceSelection}
   </section>;
 }
 

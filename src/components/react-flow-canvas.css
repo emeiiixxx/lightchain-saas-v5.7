@@ -6,6 +6,7 @@
 .lc-react-flow .react-flow__pane { cursor: default; }
 .lc-react-flow .react-flow__pane.selection { -webkit-user-select: none; user-select: none; }
 .lc-react-flow .react-flow__pane :is(input, textarea, [contenteditable]:not([contenteditable='false'])) { -webkit-user-select: text; user-select: text; }
+.lc-react-flow .react-flow__node :read-write:focus { overscroll-behavior: contain; }
 .lc-react-flow[data-hand='true'] .react-flow__pane { cursor: grab; }
 .lc-react-flow .react-flow__pane.dragging { cursor: grabbing; }
 /* The drag marquee is outline-only; the selected group owns its own fill. */

@@ -1,0 +1,19 @@
+/* Figma 413:35128 / 418:1869 / 413:34073: references inside prompt content. */
+.prompt-library .prompt-content-edit {display:flex;flex-direction:column;gap:var(--spacing-base);min-height:208px;font-size:16px;font-weight:500;line-height:24px;}
+.prompt-library .prompt-content-edit > .prompt-edit-content {min-height:176px;}
+.prompt-library .prompt-edit-content textarea {min-height:64px;}
+.prompt-reference-images {display:flex;flex:none;flex-wrap:wrap;gap:var(--spacing-base);align-items:flex-start;}
+.prompt-reference-images--editable {gap:var(--spacing-xs);max-height:140px;overflow:auto;}
+.prompt-reference-tile,.prompt-reference-add {position:relative;box-sizing:border-box;flex:0 0 64px;width:64px;height:64px;overflow:hidden;border:1px solid var(--border-weak);border-radius:var(--radius-l);background:var(--control-fill-hover);}
+.prompt-reference-preview {display:block;width:100%;height:100%;padding:0;border:0;background:transparent;cursor:pointer;}
+.prompt-reference-preview .progressive-image {display:block;width:100%;height:100%;}
+.prompt-reference-number { position: absolute; left: 4px; bottom: 4px; pointer-events: none; }
+.prompt-reference-add {display:flex;flex-direction:column;align-items:center;justify-content:center;gap:var(--spacing-xs);padding:0;background:var(--state-default);color:var(--text-secondary);font-size:12px;font-weight:400;line-height:16px;cursor:pointer;}
+.prompt-reference-add:hover:not(:disabled) {background:var(--state-hover);}
+.prompt-reference-add:disabled,.prompt-reference-preview:disabled {cursor:default;opacity:.65;}
+.prompt-reference-add:focus-visible,.prompt-reference-preview:focus-visible {outline:2px solid var(--border-brand);outline-offset:-2px;}
+.prompt-library .prompt-reference-remove.lc-button {position:absolute;top:2px;right:2px;width:16px;min-width:16px;height:16px;min-height:16px;padding:0;border:0;border-radius:var(--radius-max,999px);background:var(--surface-media-overlay);color:var(--text-on-brand-white);}
+.prompt-library .prompt-reference-remove.lc-button:hover:not(:disabled) {background:var(--overlay-strong,rgba(0,0,0,.75));color:var(--text-on-brand-white);}
+.prompt-reference-status {color:var(--text-tertiary);font-size:12px;font-weight:400;line-height:16px;}
+.prompt-library .prompt-detail-card {flex:1 0 auto;max-height:none;padding:0;background:transparent;border-radius:0;overflow:visible;}
+.prompt-library .prompt-detail-body {display:flex;flex:1;flex-direction:column;gap:var(--spacing-base);padding:var(--spacing-xl);border:1px solid var(--border-weak);border-radius:var(--radius-xl);background:var(--surface-secondary);}

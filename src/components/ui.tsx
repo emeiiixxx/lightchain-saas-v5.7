@@ -12,11 +12,11 @@ export function Icon({ name, size = 20, className = '' }: { name: IconName; size
   return <span aria-hidden="true" className={`icon ${className}`} style={{ width: size, height: size, '--icon-url': `url("${assets[name]}")` } as CSSProperties} />;
 }
 
-type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'outline' | 'ghost' | 'tool' | 'primary' | 'secondary' | 'tonal' | 'text' | 'danger'; size?: 'xs' | 's' | 'm' | 'l'; icon?: IconName };
-export function Button({ variant = 'ghost', size = 's', icon, children, className = '', title, ...props }: ButtonProps) {
+type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'outline' | 'ghost' | 'tool' | 'primary' | 'secondary' | 'tonal' | 'text' | 'danger'; size?: 'xs' | 's' | 'm' | 'l'; icon?: IconName; showTooltip?: boolean };
+export function Button({ variant = 'ghost', size = 's', icon, children, className = '', title, showTooltip = true, ...props }: ButtonProps) {
   const iconOnly = (!children && !!icon) || (isValidElement(children) && children.type === Icon);
   const tooltip = title || (iconOnly ? props['aria-label'] : undefined);
-  return <button type="button" className={`lc-button lc-button--${variant} lc-button--${size} ${iconOnly ? 'lc-button--icon' : ''} ${className}`} {...props} data-tooltip={tooltip}>
+  return <button type="button" className={`lc-button lc-button--${variant} lc-button--${size} ${iconOnly ? 'lc-button--icon' : ''} ${className}`} {...props} title={showTooltip ? undefined : ''} data-tooltip={showTooltip ? tooltip : ''}>
     {icon && <Icon name={icon} size={size === 'l' ? 24 : size === 'm' ? 20 : 16} />}{children}
   </button>;
 }

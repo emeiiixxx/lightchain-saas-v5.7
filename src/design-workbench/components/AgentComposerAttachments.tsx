@@ -43,7 +43,7 @@ export function AgentComposerAttachments({ items, onRemove, disabled = false }: 
             <span className="agent-composer-attachments__label">{label}</span>
           </span>}
         <Button
-          className="agent-composer-attachments__remove"
+          className="agent-composer-attachments__remove" showTooltip={false}
           aria-label={`${t('移除')} ${label}`}
           disabled={disabled}
           onClick={() => onRemove(item.id)}

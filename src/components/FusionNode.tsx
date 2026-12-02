@@ -1,7 +1,11 @@
+import { usePromptClipboardPaste } from './usePromptClipboardPaste';
+import { BadgeCounter } from './BadgeCounter';
+import { applyPromptReferences } from '../prompt-reference-application';
 import { canvasMediaDisplayName } from '../canvas-media-filename';
 import { ProgressiveImage } from './ProgressiveImage';
 import { PromptTools } from './PromptTools';
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import type { PromptReferenceImage } from '../prompt-types';
 import { assets } from '../assets';
 import { fusionReferences, isReferenceOnlyFusion, workflowReferenceLimit, workflowHeight, type CanvasImage, type FusionReference, type FusionSettings } from '../canvas';
 import { ReferenceSourceMenu } from './ReferenceSourceMenu';
@@ -96,6 +100,15 @@ export function FusionNode({ image, locale, onChange, onAddMain, onReference, on
   }, []);
   useEffect(() => { if (image.nodeOnly) setError(false); }, [image.nodeOnly]);
   function updatePrompt(value: string) { onChange({ prompt: value.slice(0, 2000) }); setError(false); }
+  const retainedOnReplace = referenceOnly || merge ? references.slice(0, 1) : [];
+  function applyPrompt(prompt: string, images: PromptReferenceImage[], mode: 'replace' | 'append') {
+    onChange({ prompt, references: applyPromptReferences<FusionReference>(references, images, mode, {
+      keepFirst: referenceOnly || merge, canvasFirst: referenceOnly || merge,
+    }), reference: undefined });
+    setError(false);
+  }
+  const promptPaste = usePromptClipboardPaste({ locale, value: settings.prompt, maxLength: 2000,
+    referenceLimit, referenceCount: references.length, onApply: (text, images) => applyPrompt(text, images, 'append') });
   return <section ref={root} className={`fusion-node${!merge && !referenceOnly && image.nodeOnly ? ' is-empty' : ''}${lingerie ? ' lingerie-node' : ''}${merge ? ' merge-node' : ''}${referenceOnly ? ' reference-only-node' : ''}`} style={merge || referenceOnly ? { height: workflowHeight(settings) } : undefined} data-overlay data-node-id={referenceOnly ? '6:12568' : merge ? (!references.length ? '177:6191' : references.length === referenceLimit ? '177:6100' : '177:7186') : lingerie ? (image.nodeOnly ? '136:17414' : '136:17371') : undefined} data-source-image={image.id} aria-label={t.title}>
     <header className="fusion-header"><h2>{t.title}</h2><div className="fusion-tip"><img src={assets.fusionTip} alt="" width={20} height={20} /><span>{t.tip}</span></div></header>
     <div className="fusion-content">
@@ -131,16 +144,16 @@ export function FusionNode({ image, locale, onChange, onAddMain, onReference, on
               } : undefined}
               onDragEnd={supportsReferenceSorting ? sorting.end : undefined}>
             <div className="fusion-reference"><ProgressiveImage src={reference.url} alt={canvasMediaDisplayName(reference.name)} />{referenceOnly && referenceGuide && <img className="fusion-reference-guide-preview" src={referenceGuide.previewUrl} alt="" aria-hidden="true" draggable={false} />}</div>
-            {supportsReferenceSorting && <span className="fusion-reference-number" aria-hidden="true">{position + 1}</span>}
+            {supportsReferenceSorting && <BadgeCounter size="m" className="fusion-reference-number" aria-hidden="true" value={position + 1}/>}
             {referenceOnly && <div className="fusion-reference-hover" data-node-id="202:13587"><Button variant="ghost" className="fusion-reference-guide" aria-label={`${guideLabel} ${position + 1}`} title={guideLabel} draggable={false} onPointerDown={event => event.stopPropagation()} onClick={event => { event.stopPropagation(); onEditGuide(reference); }}><Icon name="fusionReferenceGuide" size={20} /></Button></div>}
-            <Button variant="tonal" className="fusion-reference-remove" aria-label={`${t.remove} ${position + 1}`} title={t.remove} draggable={false} onPointerDown={event => event.stopPropagation()} onClick={event => { event.stopPropagation(); onChange({ references: references.filter((_, i) => i !== index), reference: undefined }); }}><Icon name={referenceOnly ? 'fusionReferenceClose' : 'close'} size={referenceOnly ? 16 : merge || supportsReferenceSorting ? 12 : 16} /></Button>
+            <Button variant="tonal" className="fusion-reference-remove" showTooltip={false} aria-label={`${t.remove} ${position + 1}`} title={t.remove} draggable={false} onPointerDown={event => event.stopPropagation()} onClick={event => { event.stopPropagation(); onChange({ references: references.filter((_, i) => i !== index), reference: undefined }); }}><Icon name={referenceOnly ? 'fusionReferenceClose' : 'close'} size={referenceOnly ? 16 : merge || supportsReferenceSorting ? 12 : 16} /></Button>
           </div>; })}
           {references.length < referenceLimit && <ReferenceSourceMenu style={supportsReferenceSorting ? { order: references.length } : undefined} addLabel={t.add} canvasLabel={t.canvas} onChoose={onReference}>{supportsReferenceSorting ? <Icon name="fusionReferenceAdd" size={20} /> : undefined}</ReferenceSourceMenu>}
         </div>
       </div>
       <div className="fusion-field"><label className="fusion-label" htmlFor={promptId}>{t.prompt}<span className="fusion-required">*</span></label><div className={`fusion-textarea${error ? ' has-error' : ''}`}>
-        <textarea ref={prompt} id={promptId} value={settings.prompt} placeholder={t.placeholder} required maxLength={2000} aria-invalid={error} aria-describedby={error ? `${promptId}-error` : undefined} onChange={e => updatePrompt(e.target.value)} />
-        <div className="fusion-textarea-footer"><div className="fusion-prompt-actions"><PromptTools key={image.nodeOnly ? 'empty' : 'main'} value={settings.prompt} onChange={updatePrompt} labels={t} /></div><span className="fusion-counter" aria-label={t.count}>{settings.prompt.length}/2000</span><Button variant="secondary" className="fusion-clear" onClick={() => updatePrompt('')}>{t.clear}</Button></div>
+        <textarea onPaste={promptPaste.onPaste} ref={prompt} id={promptId} value={settings.prompt} placeholder={t.placeholder} required maxLength={2000} aria-invalid={error} aria-describedby={error ? `${promptId}-error` : undefined} onChange={e => updatePrompt(e.target.value)} />
+        <div className="fusion-textarea-footer"><div className="fusion-prompt-actions"><PromptTools onPaste={promptPaste.onPaste} key={image.nodeOnly ? 'empty' : 'main'} value={settings.prompt} onChange={updatePrompt} labels={t} referenceLimit={referenceLimit} referenceSlotsUsed={references.length} replaceReferenceSlotsUsed={retainedOnReplace.length} onApplyPrompt={applyPrompt} /></div><span className="fusion-counter" aria-label={t.count}>{settings.prompt.length}/2000</span><Button variant="secondary" className="fusion-clear" onClick={() => updatePrompt('')}>{t.clear}</Button></div>
       </div>{error && <p className={merge || referenceOnly ? 'sr-only' : 'fusion-error'} id={`${promptId}-error`} role="alert">{t.required}</p>}</div>
       <div className="fusion-field"><span className="fusion-label">{t.settings}</span><div className="fusion-settings">{referenceOnly
         ? <FusionRatioSelect locale={locale} value={settings.ratio} custom={settings.ratioMode === 'custom'} savedInput={settings.customRatioInput} onChange={onChange} />
@@ -158,5 +171,6 @@ export function FusionNode({ image, locale, onChange, onAddMain, onReference, on
         if (!settings.prompt.trim()) { setError(true); prompt.current?.focus(); } else onGenerate();
       }} />
     </footer>
+    {promptPaste.referenceSelection}
   </section>;
 }

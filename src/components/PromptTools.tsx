@@ -1,16 +1,19 @@
 import { notify } from './Toast';
-import { useEffect, useId, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode, type ClipboardEventHandler } from 'react';
 import { createPortal } from 'react-dom';
 import { Button, Icon, type IconName } from './ui';
 import { usePresence } from '../usePresence';
 import './prompt-tools.css';
 import './prompt-save-popover.css';
-import type { PromptEntry as Entry } from '../prompt-types';
+import type { PromptEntry as Entry, PromptReferenceImage } from '../prompt-types';
+import { usePromptReferenceSelection } from './PromptReferenceSelection';
 import type { PromptStoreResult } from '../prompt-storage';
 import { PROMPT_SAVED_TOAST_DURATION_MS, promptCopyName, promptSavedMessage } from '../prompt-library-copy';
 import { usePromptLibrary } from '../PromptLibraryContext';
 import { usePromptCategoryResolver } from '../useSavedPrompts';
 import { PromptCoverField } from './PromptCoverField';
+import { PromptDetailCover } from './PromptDetailCover';
+import { PromptReferenceImages } from './PromptReferenceImages';
 import { PromptLibraryNavigation } from './PromptLibraryNavigation';
 import { PromptCardMenu } from './PromptCardMenu';
 import { applyPromptBatch } from '../prompt-storage';
@@ -18,17 +21,22 @@ import { PromptBatchRow, PromptBatchFooter } from './PromptLibraryBatch';
 import { usePromptBatch } from '../usePromptBatch';
 import { getPromptCategories } from '../prompt-categories';
 import { PromptCategoryBadge, PromptCategoryField } from './PromptCategories';
-export function PromptTools({value,onChange,labels,expandIcon='fusionExpand',expandDisabled=false,hideInlineActions=false,iconSize=16,maxLength=2000,inlineIcons,expandedAction,expandedHeaderAction}:{expandIcon?:IconName;expandDisabled?:boolean;hideInlineActions?:boolean;iconSize?:number;maxLength?:number;inlineIcons?:{expand:ReactNode;save:ReactNode;library:ReactNode};expandedAction?:ReactNode;expandedHeaderAction?:ReactNode;value:string;onChange:(v:string)=>void;labels:{expand:string;save:string;library:string;prompt:string;clear:string;close:string}}){
+export function PromptTools({value,onChange,labels,referenceLimit=0,referenceSlotsUsed=0,replaceReferenceSlotsUsed=referenceSlotsUsed,onApplyPrompt,onPaste,expandIcon='fusionExpand',expandDisabled=false,hideInlineActions=false,iconSize=16,maxLength=2000,inlineIcons,expandedAction,expandedHeaderAction}:{onPaste?:ClipboardEventHandler<HTMLTextAreaElement>;referenceLimit?:number;referenceSlotsUsed?:number;replaceReferenceSlotsUsed?:number;onApplyPrompt?:(content:string,images:PromptReferenceImage[],mode:'replace'|'append')=>void;expandIcon?:IconName;expandDisabled?:boolean;hideInlineActions?:boolean;iconSize?:number;maxLength?:number;inlineIcons?:{expand:ReactNode;save:ReactNode;library:ReactNode};expandedAction?:ReactNode;expandedHeaderAction?:ReactNode;value:string;onChange:(v:string)=>void;labels:{expand:string;save:string;library:string;prompt:string;clear:string;close:string}}){
  const [editorOpen,setEditorOpen]=useState(false), editorShown=usePresence(editorOpen?true:null);
  const [libraryOpen,setLibraryOpen]=useState(false), libraryShown=usePresence(libraryOpen?true:null);
  const [anchor,setAnchor]=useState<HTMLElement|null>(null), saveShown=usePresence(anchor);
  const {entries,store,locale}=usePromptLibrary();
+ const applyPromptRef=useRef(onApplyPrompt);
+ applyPromptRef.current=onApplyPrompt;
+ const remainingReferenceSlots=Math.max(0,referenceLimit-referenceSlotsUsed);
+ const {selectReferences,referenceSelection}=usePromptReferenceSelection(locale,onApplyPrompt?remainingReferenceSlots:0,referenceSlotsUsed>0);
  const save=(el:HTMLElement)=>{if(!value.trim()){notify('请输入提示词后再保存');return;}setAnchor(el);};
  const openLibrary=()=>setLibraryOpen(true);
  const actions=(large=false)=><><Button className={large?'':'fusion-xs-icon'} aria-label={labels.save} title={labels.save} onClick={e=>save(e.currentTarget)}>{!large&&inlineIcons?inlineIcons.save:<Icon name="fusionSave" size={large?20:16}/>}</Button><Button className={large?'':'fusion-xs-icon'} aria-label={labels.library} title={labels.library} onClick={openLibrary}>{!large&&inlineIcons?inlineIcons.library:<Icon name="fusionPrompts" size={large?20:16}/>}</Button></>;
  return <><Button className="fusion-xs-icon" aria-label={labels.expand} title={labels.expand} disabled={expandDisabled} onClick={()=>setEditorOpen(true)}>{inlineIcons?inlineIcons.expand:<Icon name={expandIcon} size={iconSize}/>}</Button>{!hideInlineActions&&actions()}
- {editorShown.value&&createPortal(<ExpandedPrompt phase={editorShown.phase} title={labels.prompt} value={value} maxLength={maxLength} onChange={onChange} onClose={()=>setEditorOpen(false)} actions={actions(true)} expandedAction={expandedAction} expandedHeaderAction={expandedHeaderAction} clear={labels.clear}/>,document.body)}
- {libraryShown.value&&createPortal(<PromptLibrary phase={libraryShown.phase} entries={entries} maxLength={maxLength} onStore={store} onClose={()=>setLibraryOpen(false)} onApply={(text,mode)=>{const next=mode==='append'&&value.trim()?value+(value.endsWith('\n')?'':'\n')+text:text;if(next.length>maxLength){notify(mode==='append'?`插入合并后超过${maxLength}字，请先精简原文或选择覆盖`:`提示词超过${maxLength}字，请先精简内容`, 'error');return;}onChange(next);setLibraryOpen(false);}}/>,document.body)}
+ {editorShown.value&&createPortal(<ExpandedPrompt onPaste={onPaste} phase={editorShown.phase} title={labels.prompt} value={value} maxLength={maxLength} onChange={onChange} onClose={()=>setEditorOpen(false)} actions={actions(true)} expandedAction={expandedAction} expandedHeaderAction={expandedHeaderAction} clear={labels.clear}/>,document.body)}
+ {libraryShown.value&&createPortal(<PromptLibrary phase={libraryShown.phase} entries={entries} maxLength={maxLength} onStore={store} onClose={()=>setLibraryOpen(false)} onApply={(text,mode,referenceImages)=>{const occupied=mode==='replace'?replaceReferenceSlotsUsed:referenceSlotsUsed;const available=Math.max(0,referenceLimit-occupied);const next=mode==='append'&&value.trim()?value+(value.endsWith('\n')?'':'\n')+text:text;if(next.length>maxLength){notify(mode==='append'?`插入合并后超过${maxLength}字，请先精简原文或选择覆盖`:`提示词超过${maxLength}字，请先精简内容`, 'error');return;}if(onApplyPrompt&&occupied>0&&!available&&referenceImages?.length){notify(locale==='en'?'Reference slots are full. Remove an image before applying this prompt.':locale==='ja'?'参照画像の上限に達しています。画像を削除してから適用してください。':'参考图数量已满，请先移除图片再应用此提示词', 'error');return;}selectReferences(referenceImages,images=>{if(applyPromptRef.current)applyPromptRef.current(next,images,mode);else onChange(next);setLibraryOpen(false);},{limit:onApplyPrompt?available:0,preserveExisting:occupied>0});}}/>,document.body)}
+ {referenceSelection}
  {saveShown.value&&createPortal(<SavePrompt anchor={saveShown.value} phase={saveShown.phase} onClose={()=>setAnchor(null)} onSave={async(name,category,coverUrl)=>{const result=await store([{id:crypto.randomUUID(),name,content:value,category,coverUrl},...entries],entries);if(result.ok){setAnchor(null);notify(promptSavedMessage(locale),'success',{durationMs:PROMPT_SAVED_TOAST_DURATION_MS});}return result;}}/>, saveShown.value.closest('dialog')??document.body)}
  </>;
 }
@@ -69,7 +77,7 @@ function SavePrompt({anchor,phase,onClose,onSave}:{anchor:HTMLElement;phase:'ent
  <footer><Button variant="secondary" disabled={blocked} onClick={onClose}>{t.cancel}</Button><Button variant="primary" disabled={addingCategory||!name.trim()||blocked} onClick={()=>void submit()}>{t.save}</Button></footer></div>;
 }
 function useModal(ref:React.RefObject<HTMLDialogElement|null>){useEffect(()=>{const old=document.activeElement as HTMLElement|null;const el=ref.current!;el.showModal();return()=>{el.close();if(old?.isConnected)old.focus({preventScroll:true});};},[]);}
-function ExpandedPrompt({phase,title,value,maxLength,onChange,onClose,actions,expandedAction,expandedHeaderAction,clear}:{phase:'enter'|'exit';title:string;value:string;maxLength:number;onChange:(v:string)=>void;onClose:()=>void;actions:ReactNode;expandedAction?:ReactNode;expandedHeaderAction?:ReactNode;clear:string}){
+function ExpandedPrompt({phase,title,value,maxLength,onChange,onClose,actions,expandedAction,expandedHeaderAction,clear,onPaste}:{onPaste?:ClipboardEventHandler<HTMLTextAreaElement>;phase:'enter'|'exit';title:string;value:string;maxLength:number;onChange:(v:string)=>void;onClose:()=>void;actions:ReactNode;expandedAction?:ReactNode;expandedHeaderAction?:ReactNode;clear:string}){
  const ref=useRef<HTMLDialogElement>(null);useModal(ref);
  const [box,setBox]=useState(()=>({x:Math.max(16,(innerWidth-960)/2),y:Math.max(96,(innerHeight-680)/2),w:Math.min(960,innerWidth-32),h:Math.min(640,innerHeight-152)}));
  const drag=useRef<{x:number;y:number;box:typeof box;corner:string}|null>(null);
@@ -78,10 +86,10 @@ function ExpandedPrompt({phase,title,value,maxLength,onChange,onClose,actions,ex
  return <dialog ref={ref} data-overlay data-select-popup className="prompt-fullscreen" data-phase={phase} inert={phase==='exit'} aria-label={title} onCancel={e=>{if(e.target!==e.currentTarget)return;e.preventDefault();onClose();}} onClick={e=>{if(e.target===e.currentTarget)onClose();}}>
  <p className="prompt-screen-tip">💡Tips：支持按 esc 或点击空白处退出全屏输入框</p>
  <section className="prompt-expanded" style={{left:box.x,top:box.y,width:box.w}}><header><h2>{title}</h2><div className="prompt-expanded-header-actions">{expandedHeaderAction}<Button variant="tonal" aria-label="收起输入框" onClick={onClose}><Icon name="promptCollapse"/></Button></div></header>
- <div className="prompt-expanded-field" style={{height:box.h}}><textarea autoFocus aria-label={title} value={value} maxLength={maxLength} onChange={e=>onChange(e.target.value)}/><footer><div>{actions}</div><span className="prompt-expanded-assist">{expandedAction}<span>{value.length}/{maxLength}</span></span><Button variant="secondary" onClick={()=>onChange('')}>{clear}</Button></footer>
+ <div className="prompt-expanded-field" style={{height:box.h}}><textarea onPaste={onPaste} autoFocus aria-label={title} value={value} maxLength={maxLength} onChange={e=>onChange(e.target.value)}/><footer><div>{actions}</div><span className="prompt-expanded-assist">{expandedAction}<span>{value.length}/{maxLength}</span></span><Button variant="secondary" onClick={()=>onChange('')}>{clear}</Button></footer>
  {['nw','ne','sw','se'].map(c=><span key={c} className={`prompt-resize ${c}`} aria-hidden="true" onPointerDown={e=>{e.preventDefault();drag.current={x:e.clientX,y:e.clientY,box,corner:c};e.currentTarget.setPointerCapture(e.pointerId);}} onPointerMove={move} onPointerUp={()=>{drag.current=null;}} onPointerCancel={()=>{drag.current=null;}}/>)}<img className="prompt-resize-mark" src="/assets/fusion/promptResize.svg" alt=""/></div></section></dialog>;
 }
-function PromptLibrary({phase,entries,maxLength,onStore,onApply,onClose}:{phase:'enter'|'exit';entries:Entry[];maxLength:number;onStore:(e:Entry[],baseline?:Entry[])=>Promise<PromptStoreResult>;onApply:(text:string,mode:'append'|'replace')=>void;onClose:()=>void}){
+function PromptLibrary({phase,entries,maxLength,onStore,onApply,onClose}:{phase:'enter'|'exit';entries:Entry[];maxLength:number;onStore:(e:Entry[],baseline?:Entry[])=>Promise<PromptStoreResult>;onApply:(text:string,mode:'append'|'replace',referenceImages?:PromptReferenceImage[])=>void;onClose:()=>void}){
  const ref=useRef<HTMLDialogElement>(null);useModal(ref);
  const {uploads,onUpload,locale,customCategories,categoryIdentities,createCategory,manageCategories}=usePromptLibrary();
  const resolveCategory=usePromptCategoryResolver(categoryIdentities);
@@ -104,6 +112,7 @@ function PromptLibrary({phase,entries,maxLength,onStore,onApply,onClose}:{phase:
  useEffect(()=>{if(category!==activeCategory)setCategory(activeCategory);},[category,activeCategory]);
  const listId=useId();
  const [coverBusy,setCoverBusy]=useState(false);
+ const [referenceBusy,setReferenceBusy]=useState(false);
  const [saving,setSaving]=useState(false);
  const [menu,setMenu]=useState<{entry:Entry;anchor:HTMLElement}|null>(null);
  const previousSelection=useRef(selected);
@@ -128,7 +137,7 @@ function PromptLibrary({phase,entries,maxLength,onStore,onApply,onClose}:{phase:
  };
  const committing=useRef(false);
  const commitDraft=async(saveAs=false)=>{
-   if(addingCategory||committing.current||!draft||!draft.name.trim()||!draft.content.trim()||coverBusy||saving)return;
+   if(addingCategory||committing.current||!draft||!draft.name.trim()||!draft.content.trim()||coverBusy||referenceBusy||saving)return;
    committing.current=true;
    try{
    const savedCategory=draftCategory;
@@ -138,7 +147,7 @@ function PromptLibrary({phase,entries,maxLength,onStore,onApply,onClose}:{phase:
    const savedName=saveAs&&name===original?.name.trim()
      ? promptCopyName(name,locale):name;
    const entry:Entry=saveAs
-     ? {id:crypto.randomUUID(),name:savedName,content:draft.content,coverUrl:draft.coverUrl,category:savedCategory}
+     ? {id:crypto.randomUUID(),name:savedName,content:draft.content,coverUrl:draft.coverUrl,referenceImages:draft.referenceImages?.map(image=>({...image})),category:savedCategory}
      : {...draft,name:savedName,category:savedCategory};
    const next=saveAs?[entry,...entries]:entries.some(e=>e.id===entry.id)
      ? entries.map(e=>e.id===entry.id?entry:e):[entry,...entries];
@@ -184,7 +193,7 @@ function PromptLibrary({phase,entries,maxLength,onStore,onApply,onClose}:{phase:
      notify(pinned?'已置顶':'已取消置顶');
    }
  };
- const saveDisabled=addingCategory||coverBusy||saving||!draft?.name.trim()||!draft?.content.trim();
+ const saveDisabled=addingCategory||coverBusy||referenceBusy||saving||!draft?.name.trim()||!draft?.content.trim();
  return <dialog ref={ref} data-overlay data-select-popup className="prompt-library" data-phase={phase} inert={phase==='exit'} aria-label="提示词库" aria-busy={busy} onCancel={e=>{if(e.target!==e.currentTarget)return;e.preventDefault();if(!busy)onClose();}}>
  <aside><PromptLibraryNavigation categories={categoryOptions} categoryIdentities={categoryIdentities} value={activeCategory} locale={locale} disabled={busy} addingPromptDisabled={!!draft||busy}
    batchActive={batch.active} batchEntryDisabled={!!draft||!entries.length} onStartBatch={()=>{setQuery('');setMenu(null);batch.start();}}
@@ -210,8 +219,8 @@ function PromptLibrary({phase,entries,maxLength,onStore,onApply,onClose}:{phase:
      <label><span>提示词标题 <em className="prompt-required">*</em></span><div className="prompt-edit-title"><input aria-label="编辑提示词名称" placeholder="请输入名称" required maxLength={50} disabled={saving} value={draft.name} onChange={e=>setDraft({...draft,name:e.target.value})}/><span>{draft.name.length}/50</span></div></label>
      <PromptCategoryField onAddingChange={setAddingCategory} key={draft.id} categories={fieldCategoryOptions} value={draftCategory} locale={locale} disabled={saving} onChange={category=>setDraft(currentDraft=>currentDraft?{...currentDraft,category}:null)} onCreateCategory={name=>createCategory(name,locale)}/>
      <div inert={saving}><PromptCoverField key={draft.id} value={draft.coverUrl} uploads={uploads} onUpload={onUpload} locale={locale} onBusy={setCoverBusy} onChange={coverUrl=>setDraft(currentDraft=>currentDraft?{...currentDraft,coverUrl}:null)}/></div>
-     <label className="prompt-content-edit"><span>提示词内容 <em className="prompt-required">*</em></span><div className="prompt-edit-content"><textarea aria-label="编辑提示词内容" placeholder="请输入提示词内容..." required maxLength={draftMaxLength} disabled={saving} value={draft.content} onChange={e=>setDraft({...draft,content:e.target.value})}/><span>{draft.content.length}/{draftMaxLength}</span></div></label>
-   </>:current?<div className="prompt-detail-card" data-node-id="1:294"><div className="prompt-detail-heading"><PromptCategoryBadge category={current.category} locale={locale}/><h3>{current.name}</h3></div>{current.coverUrl&&<img className="prompt-detail-cover" src={current.coverUrl} alt={current.name}/>}<p className="prompt-detail-content">{current.content}</p></div>:<p className="prompt-empty">选择或新增一条提示词</p>}
+     <div className="prompt-content-edit"><span>提示词内容 <em className="prompt-required">*</em></span><div className="prompt-edit-content"><PromptReferenceImages key={`references-${draft.id}`} images={draft.referenceImages} locale={locale} uploads={uploads} onUpload={onUpload} disabled={saving||coverBusy} onBusy={setReferenceBusy} onNotify={notify} onChange={referenceImages=>setDraft(previous=>previous?{...previous,referenceImages}:previous)}/><textarea aria-label="编辑提示词内容" placeholder="请输入提示词内容..." required maxLength={draftMaxLength} disabled={saving} value={draft.content} onChange={e=>setDraft({...draft,content:e.target.value})}/><span>{draft.content.length}/{draftMaxLength}</span></div></div>
+   </>:current?<div className="prompt-detail-card" data-node-id="1:294"><div className="prompt-detail-heading"><PromptCategoryBadge category={current.category} locale={locale}/><h3>{current.name}</h3></div>{current.coverUrl&&<PromptDetailCover src={current.coverUrl} alt={current.name} locale={locale}/>}<div className="prompt-detail-body"><PromptReferenceImages key={current.id} images={current.referenceImages} locale={locale}/><p className="prompt-detail-content">{current.content}</p></div></div>:<p className="prompt-empty">选择或新增一条提示词</p>}
  </div>
  {!isEmpty&&<footer>{draft?<>
    {!isNew&&<Button variant="outline" className="prompt-delete" size="m" disabled={saving||addingCategory} onClick={()=>void removeEntry(draft.id)}><Icon name="promptTrash" size={20}/>删除</Button>}
@@ -220,7 +229,7 @@ function PromptLibrary({phase,entries,maxLength,onStore,onApply,onClose}:{phase:
    <Button variant="primary" size="m" disabled={saveDisabled} onClick={()=>void commitDraft()}>保存</Button>
  </>:<>
    <Button variant="outline" size="m" disabled={!current||busy||batch.active} onClick={()=>{if(current){draftOriginal.current=current;setSelected(current.id);setDraft(current);}}}><Icon name="promptEdit" size={20}/>编辑</Button>
-   <Button variant="secondary" size="m" disabled={!current||busy||batch.active} onClick={()=>{if(current)onApply(current.content,'append');}}>在已有输入后插入</Button>
-   <Button variant="primary" size="m" disabled={!current||busy||batch.active} onClick={()=>{if(current)onApply(current.content,'replace');}}>应用并覆盖原文</Button>
+   <Button variant="secondary" size="m" disabled={!current||busy||batch.active} onClick={()=>{if(current)onApply(current.content,'append',current.referenceImages);}}>在已有输入后插入</Button>
+   <Button variant="primary" size="m" disabled={!current||busy||batch.active} onClick={()=>{if(current)onApply(current.content,'replace',current.referenceImages);}}>应用并覆盖原文</Button>
  </>}</footer>}</section></dialog>;
 }

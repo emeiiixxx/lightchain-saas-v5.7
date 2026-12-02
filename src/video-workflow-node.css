@@ -41,7 +41,7 @@
 .video-reference-tile .video-reference-remove { position: absolute; z-index: 2; top: -8px; right: -8px; width: 24px; min-width: 24px; height: 24px; min-height: 24px; padding: 0; border: 0; border-radius: 999px; -webkit-backdrop-filter: blur(var(--background-blur-s)); backdrop-filter: blur(var(--background-blur-s)); opacity: 0; pointer-events: none; transition: opacity 200ms ease-out, background-color 200ms ease-out; }
 .video-reference-tile:is(:hover, :focus-within) .video-reference-remove { opacity: 1; pointer-events: auto; }
 .video-workflow-references[data-reference-sorting='true'] .video-reference-remove { opacity: 0; pointer-events: none; }
-.video-reference-number { position: absolute; left: 4px; bottom: 4px; display: flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 999px; background: var(--brand-primary); color: var(--text-on-brand-black); font-size: 12px; line-height: 16px; pointer-events: none; }
+.video-reference-number { position: absolute; left: 4px; bottom: 4px; pointer-events: none; }
 .video-reference-video-mark { position: absolute; right: 4px; bottom: 4px; display: flex; align-items: center; justify-content: center; width: 16px; height: 16px; padding: 2px; border-radius: 4px; background: var(--surface-media-overlay); color: var(--text-on-brand-white); pointer-events: none; }
 .video-workflow-reference-add { padding: 0; }
 .video-workflow-prompt { height: 188px; }

@@ -1,3 +1,6 @@
+import { usePromptClipboardPaste } from './usePromptClipboardPaste';
+import { BadgeCounter } from './BadgeCounter';
+import { applyPromptReferences } from '../prompt-reference-application';
 import { iconAssetUrl } from '../inline-icons';
 import { canvasMediaDisplayName } from '../canvas-media-filename';
 import { useEffect, useId, useRef, type CSSProperties, type KeyboardEvent } from 'react';
@@ -151,8 +154,8 @@ export function MaterialWorkflowNode({ node, locale, onChange, onReference, onPr
         }}>
         <ProgressiveImage src={reference.url} alt={canvasMediaDisplayName(reference.name)} width={64} height={64} />
       </button>
-      {reorder && index !== undefined && <span className="video-reference-number" aria-hidden="true">{index + 1}</span>}
-      <Button variant="tonal" className="video-reference-remove" title={t.remove} aria-label={`${t.remove} ${canvasMediaDisplayName(reference.name)}`}
+      {reorder && index !== undefined && <BadgeCounter size="m" className="video-reference-number" aria-hidden="true" value={index + 1}/>}
+      <Button variant="tonal" className="video-reference-remove" showTooltip={false} title={t.remove} aria-label={`${t.remove} ${canvasMediaDisplayName(reference.name)}`}
         onClick={() => onChange(field === 'back' ? { back: undefined } : { references: references.filter(item => item.id !== reference.id) })}>
         <Icon name="close" size={12} />
       </Button>
@@ -160,6 +163,9 @@ export function MaterialWorkflowNode({ node, locale, onChange, onReference, onPr
   }
   const gridLabel = single ? t.crop : t.storyboard;
 
+  const promptPaste = usePromptClipboardPaste({ locale, value: node.prompt, maxLength: promptLimit,
+    referenceLimit: materialReferenceLimit(node.kind), referenceCount: references.length,
+    onApply: (prompt, images) => onChange({ prompt, references: applyPromptReferences<VideoReference>(references, images.map(image => ({ ...image, kind: 'image' })), 'append') }) });
   return <section ref={root} className="fusion-node material-workflow-node" lang={locale} style={materialWorkflowSize(node)}
     data-overlay data-source-image={node.id} data-kind={node.kind} data-node-id={designId} aria-label={title}>
     <header className="fusion-header material-workflow-header">
@@ -205,10 +211,10 @@ export function MaterialWorkflowNode({ node, locale, onChange, onReference, onPr
       {hasPrompt && <div className="fusion-field material-workflow-prompt">
         <div className="material-prompt-heading"><label className="fusion-label" htmlFor={`${id}-prompt`}>{t.prompt}<span className="fusion-required">*</span></label></div>
         <div className="fusion-textarea">
-          <textarea id={`${id}-prompt`} className="nodrag nopan" value={node.prompt} placeholder={t.placeholder} required maxLength={promptLimit}
+          <textarea onPaste={promptPaste.onPaste} id={`${id}-prompt`} className="nodrag nopan" value={node.prompt} placeholder={t.placeholder} required maxLength={promptLimit}
             onChange={event => updatePrompt(event.target.value)} />
           <div className="fusion-textarea-footer">
-            <div className="fusion-prompt-actions nodrag nopan"><PromptTools value={node.prompt} onChange={updatePrompt} labels={t} maxLength={promptLimit}
+            <div className="fusion-prompt-actions nodrag nopan"><PromptTools onPaste={promptPaste.onPaste} value={node.prompt} onChange={updatePrompt} labels={t} maxLength={promptLimit} referenceLimit={materialReferenceLimit(node.kind)} referenceSlotsUsed={references.length} replaceReferenceSlotsUsed={Math.min(1,references.length)} onApplyPrompt={(prompt,images,mode)=>onChange({prompt,references:applyPromptReferences<VideoReference>(references,images.map(image=>({...image,kind:"image" as const})),mode)})}
               inlineIcons={{ expand: <NodeIcon src={assets.promptExpand} />, save: <NodeIcon src={assets.promptSave} />, library: <NodeIcon src={assets.promptLibrary} /> }} /></div>
             <span className="fusion-counter" aria-label={t.count}>{node.prompt.length}/{promptLimit}</span>
           </div>
@@ -233,5 +239,6 @@ export function MaterialWorkflowNode({ node, locale, onChange, onReference, onPr
       <GenerateTaskButton label={t.generate} cost="20" costIcon={<NodeIcon src={assets.generateStar} />} disabled={!canGenerate} aria-busy={preparing} onClick={generate} />
     </footer>
     {supportsReferenceSorting && <span className="sr-only" id={`${id}-reorder`}>{t.reorder}</span>}
+    {promptPaste.referenceSelection}
   </section>;
 }

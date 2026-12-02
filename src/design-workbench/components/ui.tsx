@@ -8,10 +8,10 @@ import '../../components/icon-button.css';
 export function Icon({ name, size = 20, className = '' }: { name: string; size?: number; className?: string }) {
   return <span aria-hidden="true" className={`icon ${className}`} style={{ width: size, height: size, '--icon-url': `url("${iconAssetUrl(`/assets/design-workbench/${name}.svg`)}")` } as CSSProperties} />;
 }
-export function Button({ variant = 'ghost', size = 's', icon, children, className = '', title, ...props }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'ghost' | 'bare' | 'primary' | 'outline' | 'secondary' | 'tonal' | 'danger' | 'text'; size?: 's' | 'm' | 'l'; icon?: string }) {
+export function Button({ variant = 'ghost', size = 's', icon, children, className = '', title, showTooltip = true, ...props }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'ghost' | 'bare' | 'primary' | 'outline' | 'secondary' | 'tonal' | 'danger' | 'text'; size?: 's' | 'm' | 'l'; icon?: string; showTooltip?: boolean }) {
   const iconOnly = (!children && !!icon) || (isValidElement(children) && children.type === Icon);
   const tooltip = title || (iconOnly ? props['aria-label'] : undefined);
-  return <button type="button" className={`lc-button lc-button--${variant} lc-button--${size} ${!children ? 'lc-button--icon' : ''} ${className}`} {...props} data-tooltip={tooltip}>{icon && <Icon name={icon} size={size === 's' ? 16 : size === 'm' ? 20 : 24} />}{children}</button>;
+  return <button type="button" className={`lc-button lc-button--${variant} lc-button--${size} ${!children ? 'lc-button--icon' : ''} ${className}`} {...props} title={showTooltip ? undefined : ''} data-tooltip={showTooltip ? tooltip : ''}>{icon && <Icon name={icon} size={size === 's' ? 16 : size === 'm' ? 20 : 24} />}{children}</button>;
 }
 export function Divider({ vertical = false }: { vertical?: boolean }) { return <span aria-hidden="true" className={`divider ${vertical ? 'divider--vertical' : ''}`} />; }
 // IconButton uses 2XS=16, XS=20, S=24, M=32, L=40, independently of Button sizing.

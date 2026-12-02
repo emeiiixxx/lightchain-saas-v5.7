@@ -1,3 +1,6 @@
+import { usePromptClipboardPaste } from '../../components/usePromptClipboardPaste';
+import { applyPromptReferences } from '../../prompt-reference-application';
+import { usePromptReferenceSelection } from '../../components/PromptReferenceSelection';
 import { canvasMediaDisplayName } from '../../canvas-media-filename';
 import { imageBounds } from '../canvas-selection';
 import { demoNotice } from '../demo-feedback';
@@ -41,8 +44,13 @@ export function QuickEditComposer({ board, image, phase, onClose, onSubmit, uplo
   const [autoHeight, setAutoHeight] = useState(MIN_COMPOSER_HEIGHT);
   const autoHeightRef = useRef(MIN_COMPOSER_HEIGHT);
   const referenceLimit = printApply || tryOn ? 1 : 4;
+  const { selectReferences, referenceSelection } = usePromptReferenceSelection(locale, referenceLimit);
   const referenceLabel = printApply ? t('印花') : tryOn ? t('模特') : copy.reference;
   const referenceLimitMessage = printApply ? t('最多添加1张印花图片') : tryOn ? t('最多添加1张模特图片') : t('最多添加4张参考图片');
+  const promptPaste = usePromptClipboardPaste({ locale, value, referenceLimit, referenceCount: references.length, onNotify,
+    onApply: (next, images) => onDraftChange(previous => ({ ...previous, value: next,
+      references: applyPromptReferences(extraReferences(previous.references), images, 'append', { keepFirst: false, canvasFirst: false }) })),
+  });
   const toolTitle = localEdit ? t(tool) : t('快捷编辑');
   const panelTitle = localEdit && tool === '局部修改' ? t('局部编辑') : toolTitle;
   const inputIcon = (name: string, fallback: string) => autoGrow ? `input-expand/${name}` : fallback;
@@ -196,7 +204,7 @@ export function QuickEditComposer({ board, image, phase, onClose, onSubmit, uplo
     <div className={autoGrow ? 'local-edit-content' : 'quick-edit-content'}>
     {localEdit && <div className="local-edit-media" data-component="Canvas/ToolMediaRow">
       <div className="local-edit-image" data-component="Image/Asset" title={canvasMediaDisplayName(image.name)}><img src={image.url} alt={copy.source} /></div>
-      {references.map(ref => <div className="local-edit-image local-edit-reference" data-component="Upload/ImageTile" key={ref.id} title={canvasMediaDisplayName(ref.name)}><img src={ref.url} alt={canvasMediaDisplayName(ref.name)} /><IconButton variant="tonal" size="s" icon="close" aria-label={`${t('移除')} ${canvasMediaDisplayName(ref.name)}`} onClick={() => setReferences(previous => previous.filter(item => item.id !== ref.id))} /></div>)}
+      {references.map(ref => <div className="local-edit-image local-edit-reference" data-component="Upload/ImageTile" key={ref.id} title={canvasMediaDisplayName(ref.name)}><img src={ref.url} alt={canvasMediaDisplayName(ref.name)} /><IconButton variant="tonal" size="s" icon="close" aria-label={`${t('移除')} ${canvasMediaDisplayName(ref.name)}`} showTooltip={false} onClick={() => setReferences(previous => previous.filter(item => item.id !== ref.id))} /></div>)}
       {references.length < referenceLimit && (tryOn ? <div className="model-upload-anchor" ref={modelAnchor}>
         <Button className="local-edit-upload" aria-label={t('添加模特图')} aria-haspopup="menu" aria-expanded={menu === 'model'} aria-controls="try-on-model-menu" onClick={() => setMenu(menu === 'model' ? null : 'model')}><Icon name={inputIcon('add-image', 'quick-edit-imgIcon')} size={24} /><span>{referenceLabel}</span></Button>
         {shownMenu.value === 'model' && <div className="model-upload-menu" id="try-on-model-menu" onKeyDown={event => {
@@ -213,9 +221,9 @@ export function QuickEditComposer({ board, image, phase, onClose, onSubmit, uplo
     </div>}
     {!localEdit && <div className="quick-edit-references">
       <div className="quick-edit-chip" role="group" aria-label={`${copy.source}: ${canvasMediaDisplayName(image.name)}`}><img src={image.url} alt="" /><span title={canvasMediaDisplayName(image.name)}>{t('图片')}1</span></div>
-      {references.map((ref, index) => <div className="quick-edit-chip" key={ref.id}><img src={ref.url} alt="" /><span title={canvasMediaDisplayName(ref.name)}>{t('图片')}{index + 2}</span><Button aria-label={`${t('移除')} ${canvasMediaDisplayName(ref.name)}`} onClick={() => { setReferences(prev => prev.filter(item => item.id !== ref.id)); setError(''); }}><Icon name="quick-edit-imgIconSystem" size={16} /></Button></div>)}
+      {references.map((ref, index) => <div className="quick-edit-chip" key={ref.id}><img src={ref.url} alt="" /><span title={canvasMediaDisplayName(ref.name)}>{t('图片')}{index + 2}</span><Button aria-label={`${t('移除')} ${canvasMediaDisplayName(ref.name)}`} showTooltip={false} onClick={() => { setReferences(prev => prev.filter(item => item.id !== ref.id)); setError(''); }}><Icon name="quick-edit-imgIconSystem" size={16} /></Button></div>)}
     </div>}
-    {!printApply && <textarea ref={textarea} aria-label={t('设计需求')} placeholder={localEdit ? copy.hint : t('描述你想如何修改这张图片')} value={value} onChange={e => setValue(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit(); } }} onPaste={e => { if (e.clipboardData.files.length) { e.preventDefault(); void addFiles(e.clipboardData.files); } }} />}
+    {!printApply && <textarea ref={textarea} aria-label={t('设计需求')} placeholder={localEdit ? copy.hint : t('描述你想如何修改这张图片')} value={value} onChange={e => setValue(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit(); } }} onPaste={e => { if (promptPaste.onPaste(e)) return; if (e.clipboardData.files.length) { e.preventDefault(); void addFiles(e.clipboardData.files); } }} />}
     {error && <p className="quick-edit-error" role="status">{error}</p>}
     </div>
     {printApply ? <div className="print-apply-footer">
@@ -246,11 +254,19 @@ export function QuickEditComposer({ board, image, phase, onClose, onSubmit, uplo
     {shownPicker.value && createPortal(<div onDragEnter={event => event.stopPropagation()} onDragOver={event => event.stopPropagation()} onDragLeave={event => event.stopPropagation()} onDrop={event => event.stopPropagation()}>
       <AssetPicker locale={locale} phase={shownPicker.phase} uploads={[...uploads, ...board.images]} onUpload={onUpload} maxCount={pickerCapacity} excludedUrls={[...(!localEdit ? [image.url] : []), ...references.map(ref => ref.url)]} limitMessage={referenceLimitMessage} onConfirm={item => confirmReferences([item])} onConfirmBatch={confirmReferences} onClose={() => setPickerOpen(false)} />
     </div>, document.body)}
-    {shownPromptLibrary.value && createPortal(<PromptLibrary customCategories={customCategories} categoryIdentities={categoryIdentities} createCategory={createCategory} manageCategories={manageCategories} phase={shownPromptLibrary.phase} entries={savedPrompts} uploads={uploads} onUpload={onUpload} onStore={storePrompts} onNotify={onNotify} onClose={() => setPromptLibraryOpen(false)} onApply={(content, mode) => {
-      onDraftChange(previous => ({ ...previous, value: mode === 'replace' ? content : previous.value ? `${previous.value}${previous.value.endsWith('\n') ? '' : '\n'}${content}` : content }));
-      focusInputAfterApply.current = true;
-      setPromptLibraryOpen(false);
+    {shownPromptLibrary.value && createPortal(<PromptLibrary customCategories={customCategories} categoryIdentities={categoryIdentities} createCategory={createCategory} manageCategories={manageCategories} phase={shownPromptLibrary.phase} entries={savedPrompts} uploads={uploads} onUpload={onUpload} onStore={storePrompts} onNotify={onNotify} onClose={() => setPromptLibraryOpen(false)} onApply={(content, mode, referenceImages) => {
+      const eligibleReferences = (referenceImages ?? []).filter(item => localEdit || (item.id !== image.id && item.url !== image.url));
+      const available = mode === 'append' ? Math.max(0, referenceLimit - references.length) : referenceLimit;
+      if (!available && eligibleReferences.length) { onNotify(referenceLimitMessage, 'error'); return; }
+      selectReferences(eligibleReferences, appliedReferences => {
+        onDraftChange(previous => ({ ...previous, value: mode === 'replace' ? content : previous.value ? `${previous.value}${previous.value.endsWith('\n') ? '' : '\n'}${content}` : content, references: applyPromptReferences(extraReferences(previous.references), appliedReferences, mode, { keepFirst: false, canvasFirst: false }) }));
+        setError('');
+        focusInputAfterApply.current = true;
+        setPromptLibraryOpen(false);
+      }, { limit: available, preserveExisting: mode === 'append' && references.length > 0 });
     }} />, document.body)}
+    {referenceSelection}
+    {promptPaste.referenceSelection}
     {shownSavePrompt.value && createPortal(<SavePrompt customCategories={customCategories} categoryIdentities={categoryIdentities} createCategory={createCategory} manageCategories={manageCategories} anchor={shownSavePrompt.value} phase={shownSavePrompt.phase} entries={savedPrompts} uploads={uploads} onUpload={onUpload} onNotify={onNotify} onClose={() => setSavePromptAnchor(null)} onSave={async (name, category, coverUrl, options) => {
       const result = await storePrompts([{ id: crypto.randomUUID(), name, content: value.trim(), category, coverUrl }, ...savedPrompts], savedPrompts, options);
       if (result.ok) { setSavePromptAnchor(null); onNotify(promptSavedMessage(locale), 'success', { durationMs: PROMPT_SAVED_TOAST_DURATION_MS }); }

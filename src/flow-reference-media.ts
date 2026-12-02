@@ -1,4 +1,4 @@
-import { canvasNodes, fusionPosition, fusionReferences, isReferenceOnlyFusion, workflowHeight, workflowWidth, type CanvasImage, type FusionReference } from './canvas';
+import { canvasNodes, fusionPosition, fusionReferences, workflowHeight, workflowWidth, type CanvasImage, type FusionReference } from './canvas';
 import { FLOW_BRANCH_GAP } from './canvas-connected-layout';
 
 type EditorBox = Pick<CanvasImage, 'id' | 'x' | 'y' | 'width' | 'height'>;
@@ -12,7 +12,7 @@ export function createFlowReferenceBinder(images: CanvasImage[], scene: EditorBo
   const added: CanvasImage[] = [];
   const unbound = new Map<string, CanvasImage>();
   function bind<T extends FusionReference>(editor: EditorBox, reference: T): T {
-    if (!reference.url) return reference;
+    if (!reference.url || reference.thumbnailOnly) return reference;
     const candidate = byId.get(reference.sourceImageId ?? reference.id);
     let source = candidate && (reference.sourceImageId || candidate.url === reference.url) ? candidate : undefined;
     const key = `${editor.id}:${reference.id}:${reference.url}`;
@@ -55,8 +55,7 @@ export function materializeFusionReferences(items: CanvasImage[]): CanvasImage[]
     if (!item.fusion) return item;
     const editor = { id: item.id, ...fusionPosition(item), width: workflowWidth(item.fusion), height: workflowHeight(item.fusion) };
     const original = fusionReferences(item.fusion);
-    const instantFusion = isReferenceOnlyFusion(item.fusion);
-    const references = original.map(reference => instantFusion && reference.thumbnailOnly ? reference : bind(editor, reference));
+    const references = original.map(reference => reference.thumbnailOnly ? reference : bind(editor, reference));
     const mainImages = item.fusion.mainImages?.map(reference => bind(editor, reference));
     const directedPoints = item.fusion.directedPoints?.map(point => {
       const reference = bind(editor, point.reference);

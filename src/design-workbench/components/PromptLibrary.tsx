@@ -1,9 +1,12 @@
+import { copyPromptToClipboard } from '../../prompt-clipboard';
 // Adapted from the v5.3 PromptTools component; v5.4 adds optional prompt covers.
 import { useEffect, useId, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { Button, Icon, IconButton } from './ui';
 import { useLocale } from '../LocaleContext';
 import type { Notify } from '../notification';
 import { PromptCoverField } from './PromptCoverField';
+import { PromptDetailCover } from '../../components/PromptDetailCover';
+import { PromptReferenceImages } from '../../components/PromptReferenceImages';
 import { PromptLibraryNavigation } from '../../components/PromptLibraryNavigation';
 import { PromptCardMenu } from '../../components/PromptCardMenu';
 import { applyPromptBatch } from '../../prompt-storage';
@@ -15,7 +18,7 @@ import { Icon as SharedIcon } from '../../components/ui';
 import type { PromptSaveOptions, PromptStoreResult } from '../../prompt-storage';
 import { promptCopyName } from '../../prompt-library-copy';
 import type { LibraryImage } from '../asset-library';
-import type { PromptEntry } from '../../prompt-types';
+import type { PromptEntry, PromptReferenceImage } from '../../prompt-types';
 import { getPromptCategories } from '../../prompt-categories';
 import type { useSavedPrompts } from '../useSavedPrompts';
 import { usePromptCategoryResolver } from '../../useSavedPrompts';
@@ -53,7 +56,7 @@ export function SavePrompt({anchor,phase,entries,uploads,onUpload,onNotify,onClo
  <footer><Button variant="secondary" disabled={busy} onClick={onClose}>{t('取消')}</Button><Button variant="primary" disabled={addingCategory||busy||coverBusy||!name.trim()} onClick={()=>void save()}>{t('保存')}</Button></footer></div>;
 }
 function useModal(ref:RefObject<HTMLDialogElement|null>){useEffect(()=>{const old=document.activeElement as HTMLElement|null;const el=ref.current!;el.showModal();return()=>{el.close();if(old?.isConnected)old.focus({preventScroll:true});};},[]);}
-export function PromptLibrary({phase,entries,uploads,onUpload,onStore,onNotify:notify,onClose,onApply,customCategories,categoryIdentities,createCategory,manageCategories}:{phase:'enter'|'exit';entries:Entry[];uploads:LibraryImage[];onUpload:(image:LibraryImage)=>void;onStore:(e:Entry[],baseline?:Entry[],options?:PromptSaveOptions)=>Promise<PromptStoreResult>;onNotify:Notify;onClose:()=>void;onApply?:(content:string,mode:'replace'|'append')=>void}&PromptCategoryActions){
+export function PromptLibrary({phase,entries,uploads,onUpload,onStore,onNotify:notify,onClose,onApply,customCategories,categoryIdentities,createCategory,manageCategories}:{phase:'enter'|'exit';entries:Entry[];uploads:LibraryImage[];onUpload:(image:LibraryImage)=>void;onStore:(e:Entry[],baseline?:Entry[],options?:PromptSaveOptions)=>Promise<PromptStoreResult>;onNotify:Notify;onClose:()=>void;onApply?:(content:string,mode:'replace'|'append',referenceImages?:PromptReferenceImage[])=>void}&PromptCategoryActions){
  const { t, locale } = useLocale();const ref=useRef<HTMLDialogElement>(null);useModal(ref);const [selected,setSelected]=useState(entries[0]?.id??'');const [query,setQuery]=useState('');const [draft,setDraft]=useState<Entry|null>(null);
  const draftOriginal=useRef<Entry|null>(null);
  const [category,setCategory]=useState('all');
@@ -76,6 +79,7 @@ export function PromptLibrary({phase,entries,uploads,onUpload,onStore,onNotify:n
  const draftMaxLength=Math.max(2000,entries.find(entry=>entry.id===draft?.id)?.content.length??0);
  const [menu,setMenu]=useState<{entry:Entry;anchor:HTMLElement}|null>(null);
  const [coverBusy,setCoverBusy]=useState(false);
+ const [referenceBusy,setReferenceBusy]=useState(false);
  const [saving,setSaving]=useState(false);
  const savingRef=useRef(false);
  const startSaving=()=>{savingRef.current=true;setSaving(true);setMenu(null);};
@@ -84,10 +88,10 @@ export function PromptLibrary({phase,entries,uploads,onUpload,onStore,onNotify:n
  useEffect(()=>{if(!selected&&entries.length&&!draft)setSelected(entries[0].id);},[selected,entries,draft]);
  const isNew=!!draft&&!entries.some(e=>e.id===draft.id);
  const cancelDraft=()=>{if(savingRef.current)return;if(isNew)setSelected(entries.some(e=>e.id===previousSelection.current)?previousSelection.current:(entries[0]?.id??''));setDraft(null);};
- const addPrompt=()=>{if(savingRef.current||draft||coverBusy||batch.active)return;setQuery('');previousSelection.current=selected;draftOriginal.current=null;const entry:Entry={id:crypto.randomUUID(),name:'',content:'',category:'all'};setDraft(entry);setSelected(entry.id);};
+ const addPrompt=()=>{if(savingRef.current||draft||coverBusy||referenceBusy||batch.active)return;setQuery('');previousSelection.current=selected;draftOriginal.current=null;const entry:Entry={id:crypto.randomUUID(),name:'',content:'',category:'all'};setDraft(entry);setSelected(entry.id);};
  useEffect(()=>{if(isNew){ref.current?.querySelector('nav')?.scrollTo({top:0});ref.current?.querySelector<HTMLInputElement>('[data-prompt-name]')?.focus({preventScroll:true});}},[isNew]);
  const commitDraft=async(saveAs=false)=>{
-   if(addingCategory||savingRef.current||coverBusy||!draft||!draft.name.trim()||!draft.content.trim())return;
+   if(addingCategory||savingRef.current||coverBusy||referenceBusy||!draft||!draft.name.trim()||!draft.content.trim())return;
    startSaving();
    try{
    const savedCategory=draftCategory;
@@ -98,7 +102,7 @@ export function PromptLibrary({phase,entries,uploads,onUpload,onStore,onNotify:n
      ? promptCopyName(name,locale):name;
    // Save As creates an independent text record without inheriting pin state.
    const entry:Entry=saveAs
-     ? {id:crypto.randomUUID(),name:savedName,content:draft.content,coverUrl:draft.coverUrl,category:savedCategory}
+     ? {id:crypto.randomUUID(),name:savedName,content:draft.content,coverUrl:draft.coverUrl,referenceImages:draft.referenceImages?.map(image=>({...image})),category:savedCategory}
      : {...draft,name:savedName,category:savedCategory};
    const next=saveAs?[entry,...entries]:entries.some(e=>e.id===entry.id)
      ? entries.map(e=>e.id===entry.id?entry:e):[entry,...entries];
@@ -158,7 +162,7 @@ export function PromptLibrary({phase,entries,uploads,onUpload,onStore,onNotify:n
  const visible=listed.filter(e=>(e.id===draft?.id||activeCategory==='all'||e.category===activeCategory)&&(e.name+' '+e.content).toLowerCase().includes(query.toLowerCase()));
  const batch=usePromptBatch(visible,locale,categoryIdentities,message=>notify(message,'error'));
  const busy=saving||batch.busy;
- const batchEntryDisabled=!!draft||coverBusy||busy||entries.length===0;
+ const batchEntryDisabled=!!draft||coverBusy||referenceBusy||busy||entries.length===0;
  const startBatch=()=>{
    if(batchEntryDisabled)return;
    setMenu(null);
@@ -171,7 +175,7 @@ export function PromptLibrary({phase,entries,uploads,onUpload,onStore,onNotify:n
  const isEmpty=visible.length===0&&!draft;
  return <dialog ref={ref} data-overlay data-select-popup className="prompt-library" data-phase={phase} inert={phase==='exit'} aria-label={t('提示词库')} aria-busy={busy} onCancel={e=>{if(e.target!==e.currentTarget)return;e.preventDefault();close();}}>
  <aside><PromptLibraryNavigation categories={categoryOptions} categoryIdentities={categoryIdentities} value={activeCategory} locale={locale} query={query} onQueryChange={value=>{if(busy)return;if(batch.active&&value!==query)batch.clear();setQuery(value);setMenu(null);}}
- disabled={coverBusy||busy} addingPromptDisabled={!!draft||busy||batch.active} onAddPrompt={addPrompt}
+ disabled={coverBusy||referenceBusy||busy} addingPromptDisabled={!!draft||busy||batch.active} onAddPrompt={addPrompt}
  batchActive={batch.active} batchEntryDisabled={batchEntryDisabled} onStartBatch={startBatch}
  onChange={value=>{if(busy)return;if(batch.active&&value!==activeCategory)batch.clear();setCategory(value);setSelected('');setDraft(null);setMenu(null);}}
  onCreateCategory={name=>createCategory(name,locale)} onCategoryCreated={setCategory} onOpenManageCategories={cancelDraft} onManageCategories={changes=>manageCategories(changes,locale)}/>
@@ -197,6 +201,6 @@ export function PromptLibrary({phase,entries,uploads,onUpload,onStore,onNotify:n
    onClose={()=>setMenu(null)} onPin={togglePin} onMove={moveEntry} onDelete={()=>void removeEntry(menu.entry.id)}/>}
 
  <section className={isEmpty?'prompt-library-initial':undefined} data-node-id={isEmpty?'77:6119':undefined}><header>{!isEmpty&&<h2>{isNew?t('新增提示词'):draft?t('编辑提示词'):t('提示词详情')}</h2>}<IconButton size="m" icon="close" aria-label={t('关闭')} disabled={busy} onClick={close}/></header>
- <div className="prompt-library-body">{isEmpty?<div className="prompt-library-empty-state" data-node-id="77:6127"><div className="prompt-library-empty-content"><img src="/assets/design-workbench/prompt-library-empty.png" alt="" width={128} height={128}/><h3>{t('暂无数据')}</h3><p>{t('当前没有可展示的内容')}</p></div><Button variant="primary" size="s" disabled={busy||batch.active} onClick={addPrompt}>{t('新增提示词')}</Button></div>:draft?<><label><span>{t('提示词标题')}<em className="prompt-required">*</em></span><div className="prompt-edit-title"><input data-prompt-name aria-label={t('编辑提示词名称')} placeholder={t('请输入名称')} required maxLength={50} disabled={saving} value={draft.name} onChange={e=>{if(!savingRef.current)setDraft({...draft,name:e.target.value});}}/><span>{draft.name.length}/50</span></div></label><PromptCategoryField onAddingChange={setAddingCategory} key={`category-${draft.id}`} categories={fieldCategoryOptions} value={draftCategory} locale={locale} disabled={coverBusy||saving} onChange={category=>setDraft(previous=>previous?{...previous,category}:null)} onCreateCategory={name=>createCategory(name,locale)}/><PromptCoverField key={`cover-${draft.id}`} disabled={saving} value={draft.coverUrl} uploads={uploads} onUpload={onUpload} onChange={coverUrl=>setDraft(previous=>previous?{...previous,coverUrl}:previous)} onBusy={setCoverBusy} onNotify={notify}/><label className="prompt-content-edit"><span>{t('提示词内容')}<em className="prompt-required">*</em></span><div className="prompt-edit-content"><textarea aria-label={t('编辑提示词内容')} placeholder={t('请输入提示词内容...')} required maxLength={draftMaxLength} disabled={saving} value={draft.content} onChange={e=>{if(!savingRef.current)setDraft({...draft,content:e.target.value});}}/><span>{draft.content.length}/{draftMaxLength}</span></div></label></>:current?<><div className="prompt-detail-card"><div className="prompt-detail-heading"><PromptCategoryBadge category={current.category} locale={locale}/><h3>{current.name}</h3></div>{current.coverUrl&&<img className="prompt-detail-cover" src={current.coverUrl} alt={t("封面图")}/>}<p className="prompt-detail-content">{current.content}</p></div></>:<p className="prompt-empty">{t('选择或新增一条提示词')}</p>}</div>
- {!isEmpty&&<footer>{draft?<>{!isNew&&<Button variant="outline" className="prompt-delete" size="m" disabled={saving||addingCategory} onClick={()=>removeEntry(draft.id)}><Icon name="library-promptTrash" size={20}/>{t('删除')}</Button>}<Button variant="secondary" size="m" disabled={saving} onClick={cancelDraft}>{t('取消')}</Button>{!isNew&&<Button variant="secondary" size="m" disabled={addingCategory||saving||coverBusy||!draft.name.trim()||!draft.content.trim()} onClick={()=>commitDraft(true)}>{t('另存为')}</Button>}<Button variant="primary" size="m" disabled={addingCategory||saving||coverBusy||!draft.name.trim()||!draft.content.trim()} onClick={()=>commitDraft()}>{t('保存')}</Button></>:<><Button variant="outline" size="m" disabled={!current||busy||batch.active} onClick={()=>{if(current&&!savingRef.current){draftOriginal.current=current;setSelected(current.id);setDraft(current);}}}><Icon name="library-promptEdit" size={20}/>{t('编辑')}</Button>{onApply?<><Button variant="secondary" size="m" disabled={!current||busy||batch.active} onClick={()=>{if(current)onApply(current.content,'append');}}>{t('在已有输入后插入')}</Button><Button variant="primary" size="m" disabled={!current||busy||batch.active} onClick={()=>{if(current)onApply(current.content,'replace');}}>{t('应用并覆盖原文')}</Button></>:<Button variant="primary" size="m" disabled={!current||busy||batch.active} onClick={async()=>{if(!current)return;try{await navigator.clipboard.writeText(current.content);notify("提示词已复制", 'success');}catch{notify("复制失败，请重试", 'error');}}}><Icon name="generation-record-imgLeftIcon2" size={20}/>{t("复制提示词")}</Button>}</>}</footer>}</section></dialog>;
+ <div className="prompt-library-body">{isEmpty?<div className="prompt-library-empty-state" data-node-id="77:6127"><div className="prompt-library-empty-content"><img src="/assets/design-workbench/prompt-library-empty.png" alt="" width={128} height={128}/><h3>{t('暂无数据')}</h3><p>{t('当前没有可展示的内容')}</p></div><Button variant="primary" size="s" disabled={busy||batch.active} onClick={addPrompt}>{t('新增提示词')}</Button></div>:draft?<><label><span>{t('提示词标题')}<em className="prompt-required">*</em></span><div className="prompt-edit-title"><input data-prompt-name aria-label={t('编辑提示词名称')} placeholder={t('请输入名称')} required maxLength={50} disabled={saving} value={draft.name} onChange={e=>{if(!savingRef.current)setDraft({...draft,name:e.target.value});}}/><span>{draft.name.length}/50</span></div></label><PromptCategoryField onAddingChange={setAddingCategory} key={`category-${draft.id}`} categories={fieldCategoryOptions} value={draftCategory} locale={locale} disabled={coverBusy||referenceBusy||saving} onChange={category=>setDraft(previous=>previous?{...previous,category}:null)} onCreateCategory={name=>createCategory(name,locale)}/><PromptCoverField key={`cover-${draft.id}`} disabled={saving} value={draft.coverUrl} uploads={uploads} onUpload={onUpload} onChange={coverUrl=>setDraft(previous=>previous?{...previous,coverUrl}:previous)} onBusy={setCoverBusy} onNotify={notify}/><div className="prompt-content-edit"><span>{t('提示词内容')}<em className="prompt-required">*</em></span><div className="prompt-edit-content"><PromptReferenceImages key={`references-${draft.id}`} images={draft.referenceImages} locale={locale} uploads={uploads} onUpload={onUpload} disabled={saving||coverBusy} onBusy={setReferenceBusy} onNotify={notify} onChange={referenceImages=>setDraft(previous=>previous?{...previous,referenceImages}:previous)}/><textarea aria-label={t('编辑提示词内容')} placeholder={t('请输入提示词内容...')} required maxLength={draftMaxLength} disabled={saving} value={draft.content} onChange={e=>{if(!savingRef.current)setDraft({...draft,content:e.target.value});}}/><span>{draft.content.length}/{draftMaxLength}</span></div></div></>:current?<><div className="prompt-detail-card"><div className="prompt-detail-heading"><PromptCategoryBadge category={current.category} locale={locale}/><h3>{current.name}</h3></div>{current.coverUrl&&<PromptDetailCover src={current.coverUrl} alt={t("封面图")} locale={locale}/>}<div className="prompt-detail-body"><PromptReferenceImages key={current.id} images={current.referenceImages} locale={locale}/><p className="prompt-detail-content">{current.content}</p></div></div></>:<p className="prompt-empty">{t('选择或新增一条提示词')}</p>}</div>
+ {!isEmpty&&<footer>{draft?<>{!isNew&&<Button variant="outline" className="prompt-delete" size="m" disabled={saving||addingCategory} onClick={()=>removeEntry(draft.id)}><Icon name="library-promptTrash" size={20}/>{t('删除')}</Button>}<Button variant="secondary" size="m" disabled={saving} onClick={cancelDraft}>{t('取消')}</Button>{!isNew&&<Button variant="secondary" size="m" disabled={addingCategory||saving||coverBusy||referenceBusy||!draft.name.trim()||!draft.content.trim()} onClick={()=>commitDraft(true)}>{t('另存为')}</Button>}<Button variant="primary" size="m" disabled={addingCategory||saving||coverBusy||referenceBusy||!draft.name.trim()||!draft.content.trim()} onClick={()=>commitDraft()}>{t('保存')}</Button></>:<><Button variant="outline" size="m" disabled={!current||busy||batch.active} onClick={()=>{if(current&&!savingRef.current){draftOriginal.current=current;setSelected(current.id);setDraft(current);}}}><Icon name="library-promptEdit" size={20}/>{t('编辑')}</Button>{onApply?<><Button variant="secondary" size="m" disabled={!current||busy||batch.active} onClick={()=>{if(current)onApply(current.content,'append',current.referenceImages);}}>{t('在已有输入后插入')}</Button><Button variant="primary" size="m" disabled={!current||busy||batch.active} onClick={()=>{if(current)onApply(current.content,'replace',current.referenceImages);}}>{t('应用并覆盖原文')}</Button></>:<Button variant="primary" size="m" disabled={!current||busy||batch.active} onClick={async()=>{if(!current)return;try{await copyPromptToClipboard(current.content,current.referenceImages);notify("提示词已复制", 'success');}catch{notify("复制失败，请重试", 'error');}}}><Icon name="generation-record-imgLeftIcon2" size={20}/>{t("复制提示词")}</Button>}</>}</footer>}</section></dialog>;
 }

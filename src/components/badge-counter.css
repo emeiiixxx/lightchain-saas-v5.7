@@ -1,0 +1,2 @@
+/* Badge/Counter: Brand / M, including its native minimum width and padding. */
+.lc-badge-counter--m { box-sizing: border-box; display: inline-flex; flex: none; align-items: center; justify-content: center; width: max-content; min-width: var(--height-l); height: var(--height-l); padding: 0 6px; border-radius: var(--radius-max); background: var(--brand-primary); color: var(--text-on-brand-black); font-size: 12px; font-weight: 500; line-height: 16px; white-space: nowrap; }

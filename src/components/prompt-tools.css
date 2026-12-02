@@ -134,6 +134,8 @@ button.prompt-cover-preview:hover:not(:disabled) {background:var(--state-hover);
 .prompt-cover-actions .lc-button:hover:not(:disabled) {color:var(--text-on-brand-white);background:var(--surface-media-overlay);}
 @media(hover:none) {.prompt-cover-actions {opacity:1;pointer-events:auto;}}
 .prompt-library .prompt-detail-cover {display:block;align-self:flex-start;max-width:100%;max-height:320px;width:auto;height:auto;flex:none;object-fit:contain;border-radius:var(--radius-base);}
+.prompt-detail-cover-container {position:relative;align-self:flex-start;flex:none;width:fit-content;max-width:100%;}
+.prompt-detail-cover-label.prompt-category-badge {position:absolute;right:var(--spacing-xs);bottom:var(--spacing-xs);max-width:calc(100% - 2 * var(--spacing-xs));background:var(--surface-media-overlay-strong);color:var(--text-on-brand-white);font-weight:400;pointer-events:none;}
 @media(max-width:680px) {
   .prompt-library > section {padding:16px;gap:16px;}
   .prompt-library .prompt-list-cover {flex-basis:36px;width:36px;height:48px;}

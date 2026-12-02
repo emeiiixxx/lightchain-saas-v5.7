@@ -1,7 +1,9 @@
+import { usePromptClipboardPaste } from './usePromptClipboardPaste';
+import { applyPromptReferences } from '../prompt-reference-application';
 import { canvasMediaDisplayName } from '../canvas-media-filename';
 import { useEffect, useId, useRef, useState } from 'react';
 import { assets } from '../assets';
-import { batchMainImages, fusionReferences, MAX_BATCH_MAIN_IMAGES, MAX_FUSION_REFERENCES, type CanvasImage, type FusionSettings } from '../canvas';
+import { batchMainImages, fusionReferences, MAX_BATCH_MAIN_IMAGES, MAX_FUSION_REFERENCES, type CanvasImage, type FusionReference, type FusionSettings } from '../canvas';
 import type { Locale } from '../i18n';
 import { GenerateTaskButton } from './GenerateTaskButton';
 import { ProgressiveImage } from './ProgressiveImage';
@@ -72,19 +74,22 @@ export function BatchEditNode({ image, locale, onChange, onMainImages, onReferen
     onGenerate();
   }
 
+  const promptPaste = usePromptClipboardPaste({ locale, value: settings.prompt, maxLength: 2000,
+    referenceLimit: MAX_FUSION_REFERENCES, referenceCount: references.length,
+    onApply: (prompt, images) => { onChange({ prompt, references: applyPromptReferences<FusionReference>(references, images, 'append', { keepFirst: false, canvasFirst: false }), reference: undefined }); setError(false); } });
   return <section ref={root} className="fusion-node batch-edit-node" data-overlay data-node-id={references.length ? '696:6657' : '696:7197'} data-source-image={image.id} aria-label={t.title}>
     <header className="batch-edit-header">
       <div className="fusion-tip batch-edit-tip"><img src={assets.batchTip} alt="" width={20} height={20} /><span>{t.tip}</span></div>
     </header>
     <div className="batch-edit-body">
-      <div className="batch-main-list nodrag" data-canvas-scroll role="group" aria-label={`${t.main} ${mainImages.length}/${MAX_BATCH_MAIN_IMAGES}`}>
+      <div className="batch-main-list nodrag" data-canvas-scroll="wheel" role="group" aria-label={`${t.main} ${mainImages.length}/${MAX_BATCH_MAIN_IMAGES}`}>
         {mainImages.length < MAX_BATCH_MAIN_IMAGES && <ReferenceSourceMenu addLabel={t.addMain} canvasLabel={t.canvas} onChoose={onMainImages} className="batch-main-card batch-add-main">
           <span className="batch-main-add-tile"><Icon name="batchAdd" size={20} /></span><span className="batch-main-label">{t.addMain}</span>
         </ReferenceSourceMenu>}
         {mainImages.map((main, index) => <div className="batch-main-card" key={main.id}>
           <span className="batch-main-preview"><ProgressiveImage src={main.url} alt={canvasMediaDisplayName(main.name)} width={40} height={40} /></span>
           <span className="batch-main-label">{t.main}{index + 1}</span>
-          <Button variant="tonal" className="batch-main-remove" aria-label={`${t.removeMain} ${index + 1}`} title={t.removeMain} onClick={() => onChange({ mainImages: mainImages.filter((_, i) => i !== index) })}><Icon name="batchClose" size={16 * 2 / 3} /></Button>
+          <Button variant="tonal" className="batch-main-remove" showTooltip={false} aria-label={`${t.removeMain} ${index + 1}`} title={t.removeMain} onClick={() => onChange({ mainImages: mainImages.filter((_, i) => i !== index) })}><Icon name="batchClose" size={16 * 2 / 3} /></Button>
         </div>)}
       </div>
       <div className="batch-edit-fields">
@@ -93,14 +98,14 @@ export function BatchEditNode({ image, locale, onChange, onMainImages, onReferen
           <div className="batch-references">
             {references.map((reference, index) => <div className="fusion-reference-wrap" key={reference.id}>
               <div className="fusion-reference"><ProgressiveImage src={reference.url} alt={canvasMediaDisplayName(reference.name)} width={48} height={48} /></div>
-              <Button variant="tonal" className="fusion-reference-remove" aria-label={`${t.removeReference} ${index + 1}`} title={t.removeReference} onClick={() => onChange({ references: references.filter((_, i) => i !== index), reference: undefined })}><Icon name="batchClose" size={16 * 2 / 3} /></Button>
+              <Button variant="tonal" className="fusion-reference-remove" showTooltip={false} aria-label={`${t.removeReference} ${index + 1}`} title={t.removeReference} onClick={() => onChange({ references: references.filter((_, i) => i !== index), reference: undefined })}><Icon name="batchClose" size={16 * 2 / 3} /></Button>
             </div>)}
             {references.length < MAX_FUSION_REFERENCES && <ReferenceSourceMenu addLabel={t.addReference} canvasLabel={t.canvas} onChoose={onReference}><Icon name="batchAddImage" size={20} /></ReferenceSourceMenu>}
           </div>
         </div>
         <div className={`fusion-textarea batch-edit-prompt${error ? ' has-error' : ''}`}>
-          <textarea ref={prompt} id={promptId} aria-label={t.prompt} value={settings.prompt} placeholder={t.placeholder} required maxLength={2000} aria-invalid={error} aria-describedby={error ? `${promptId}-error` : undefined} onChange={event => updatePrompt(event.target.value)} />
-          <div className="fusion-textarea-footer"><div className="fusion-prompt-actions"><PromptTools value={settings.prompt} onChange={updatePrompt} labels={t} /></div><span className="fusion-counter" aria-label={t.count}>{settings.prompt.length}/2000</span><Button variant="secondary" className="fusion-clear" onClick={() => updatePrompt('')}>{t.clear}</Button></div>
+          <textarea onPaste={promptPaste.onPaste} ref={prompt} id={promptId} aria-label={t.prompt} value={settings.prompt} placeholder={t.placeholder} required maxLength={2000} aria-invalid={error} aria-describedby={error ? `${promptId}-error` : undefined} onChange={event => updatePrompt(event.target.value)} />
+          <div className="fusion-textarea-footer"><div className="fusion-prompt-actions"><PromptTools onPaste={promptPaste.onPaste} value={settings.prompt} onChange={updatePrompt} labels={t} referenceLimit={MAX_FUSION_REFERENCES} referenceSlotsUsed={references.length} replaceReferenceSlotsUsed={0} onApplyPrompt={(prompt,images,mode)=>{onChange({prompt,references:applyPromptReferences<FusionReference>(references,images,mode,{keepFirst:false,canvasFirst:false}),reference:undefined});setError(false);}} /></div><span className="fusion-counter" aria-label={t.count}>{settings.prompt.length}/2000</span><Button variant="secondary" className="fusion-clear" onClick={() => updatePrompt('')}>{t.clear}</Button></div>
           {error && <p className="sr-only" id={`${promptId}-error`} role="alert">{t.required}</p>}
         </div>
         <footer className="batch-edit-settings">
@@ -111,5 +116,6 @@ export function BatchEditNode({ image, locale, onChange, onMainImages, onReferen
         </footer>
       </div>
     </div>
+    {promptPaste.referenceSelection}
   </section>;
 }

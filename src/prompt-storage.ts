@@ -1,5 +1,6 @@
 import { imageDisplayPreview } from './bundled-assets';
-import type { PromptEntry } from './prompt-types';
+import type { PromptEntry, PromptReferenceImage } from './prompt-types';
+import { MAX_PROMPT_REFERENCE_IMAGES } from './prompt-types';
 import type { Locale } from './i18n';
 import type { PromptCategoryDraftChanges } from './usePromptCategoryDrafts';
 import { MAX_CUSTOM_PROMPT_CATEGORIES, getCustomPromptCategoryCount, normalizePromptCategory, orderCustomPromptCategories, promptCategoryCopy, promptCategoryNameError, resolveCustomPromptCategory } from './prompt-categories';
@@ -39,7 +40,25 @@ export type PromptLibraryState = { entries: PromptEntry[]; customCategories: str
 // independent category APIs; a stale prompt form must not restore deleted tags.
 export type PromptSaveOptions = { categoriesToCreate?: string[]; categoriesToDelete?: string[]; categoryOrder?: string[]; locale?: Locale; categoryIdentities?: PromptCategoryIdentities };
 type CustomCategoryRegistry = { version: 1; categories: string[]; identities?: PromptCategoryIdentities };
-const editableFields = ['name', 'content', 'pinned', 'coverUrl', 'category'] as const;
+const editableFields = ['name', 'content', 'pinned', 'coverUrl', 'category', 'referenceImages'] as const;
+
+function validateReferenceImages(value: unknown): PromptReferenceImage[] | undefined {
+  if (value === undefined) return undefined;
+  if (!Array.isArray(value)) throw new Error('Invalid prompt reference images');
+  return value.slice(0, MAX_PROMPT_REFERENCE_IMAGES).map(image => {
+    if (!image || typeof image.id !== 'string' || typeof image.name !== 'string'
+      || typeof image.url !== 'string' || !/^data:image\/(png|jpeg|webp);base64,/.test(image.url)
+      || !Number.isFinite(image.width) || image.width <= 0 || !Number.isFinite(image.height) || image.height <= 0) {
+      throw new Error('Invalid prompt reference image');
+    }
+    return { id: image.id, name: image.name, url: image.url, width: image.width, height: image.height };
+  });
+}
+
+function sameField(a: PromptEntry, b: PromptEntry, field: typeof editableFields[number]): boolean {
+  if (field === 'referenceImages') return JSON.stringify(a.referenceImages ?? []) === JSON.stringify(b.referenceImages ?? []);
+  return a[field] === b[field];
+}
 
 function validate(entries: unknown): PromptEntry[] {
   if (!Array.isArray(entries) || entries.some(entry => !entry || typeof entry.id !== 'string' || !entry.id || typeof entry.name !== 'string' || typeof entry.content !== 'string')) {
@@ -51,6 +70,7 @@ function validate(entries: unknown): PromptEntry[] {
     ids.add(entry.id);
     return { id: entry.id, name: entry.name, content: entry.content, pinned: entry.pinned === true,
       category: typeof entry.category === 'string' && entry.category.trim() ? entry.category.trim() : undefined,
+      referenceImages: validateReferenceImages(entry.referenceImages),
       coverUrl: typeof entry.coverUrl === 'string' && /^data:image\/(png|jpeg|webp|svg\+xml);base64,/.test(entry.coverUrl) ? entry.coverUrl : undefined };
   });
 }
@@ -69,7 +89,7 @@ function readLegacySource(key: string): PromptEntry[] {
 }
 
 function sameEntry(a: PromptEntry, b: PromptEntry): boolean {
-  return editableFields.every(field => a[field] === b[field]);
+  return editableFields.every(field => sameField(a, b, field));
 }
 
 function mergeLegacySources(current: PromptEntry[], sources: { source: string; entries: PromptEntry[] }[]): PromptEntry[] {
@@ -336,6 +356,12 @@ function initialize(): Promise<void> {
     }
     // Leave both v5.7 source databases and their legacy localStorage payloads intact.
     await initializePromptPresets();
+    // Older demos allowed more than ten references. Persist the first ten in order.
+    await updateSnapshot(latest => {
+      if (!latest) return pack([]);
+      if (!latest.entries.some(entry => (entry.referenceImages?.length ?? 0) > MAX_PROMPT_REFERENCE_IMAGES)) return latest;
+      return pack(unpack(latest));
+    });
   })().catch(error => { migration = undefined; throw error; });
   return migration;
 }
@@ -487,7 +513,7 @@ function mergeChanges(latest: PromptEntry[], baseline: PromptEntry[], next: Prom
       } else added.push(entry);
       continue;
     }
-    const fields = editableFields.filter(field => original[field] !== entry[field]);
+    const fields = editableFields.filter(field => !sameField(original, entry, field));
     if (!fields.length) continue;
     if (index === -1) throw new PromptConflictError('该提示词已在其他页面删除，当前修改未保存，请另存为');
     // Preserve fields changed elsewhere while this view held an older snapshot.
