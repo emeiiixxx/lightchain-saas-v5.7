@@ -5,7 +5,7 @@ import type { Locale } from './i18n';
 import type { PromptCategoryDraftChanges } from './usePromptCategoryDrafts';
 import { MAX_CUSTOM_PROMPT_CATEGORIES, getCustomPromptCategoryCount, normalizePromptCategory, orderCustomPromptCategories, promptCategoryCopy, promptCategoryNameError, resolveCustomPromptCategory } from './prompt-categories';
 import { ROLE_MODEL_PRESETS_VERSION, roleModelPresets } from './prompt-role-presets';
-import { characterOutfitLegacyContent, characterOutfitMedia, characterOutfitPreset } from './prompt-character-presets';
+import { characterOutfitLegacyContent, characterOutfitMedia, characterOutfitPreset, fixedModelSceneMedia, fixedModelScenePreset } from './prompt-character-presets';
 import { readPromptCoverDataUrl } from './prompt-cover-image';
 
 const DATABASE = 'lc-v57-prompt-library';
@@ -17,6 +17,7 @@ const ROLE_MODEL_CATEGORY_MARKER = 'migration:role-model-category-v1';
 const ROLE_MODEL_COVERS_MARKER = 'seed:role-model-covers-v1';
 const CHARACTER_OUTFIT_MARKER = 'seed:character-outfit-v1';
 const CHARACTER_OUTFIT_MEDIA_MARKER = 'seed:character-outfit-media-v1';
+const FIXED_MODEL_SCENE_MARKER = 'seed:fixed-model-scene-outfit-v1';
 const roleModelCoverFiles = [
   'asian-female', 'white-female', 'latina-female', 'black-female',
   'asian-male', 'white-male', 'latino-male', 'black-male',
@@ -402,6 +403,56 @@ function initializeCharacterOutfitMedia(): Promise<void> {
   return characterMediaInitialization;
 }
 
+let fixedModelSceneInitialization: Promise<void> | undefined;
+let fixedModelSceneInitialized = false;
+function initializeFixedModelScenePreset(): Promise<void> {
+  if (fixedModelSceneInitialized) return Promise.resolve();
+  if (!fixedModelSceneInitialization) fixedModelSceneInitialization = (async () => {
+    if (await readPresetMediaMarker(FIXED_MODEL_SCENE_MARKER)) { fixedModelSceneInitialized = true; return; }
+    const { path, ...reference } = fixedModelSceneMedia.reference;
+    const [coverUrl, url] = await Promise.all([
+      readPromptCoverDataUrl(`${import.meta.env.BASE_URL}${fixedModelSceneMedia.coverPath}`),
+      readPromptCoverDataUrl(`${import.meta.env.BASE_URL}${path}`),
+    ]);
+    const [preset] = validate([{ ...fixedModelScenePreset, coverUrl, referenceImages: [{ ...reference, url }] }]);
+    const db = await openDatabase();
+    const changed = await new Promise<boolean>((resolve, reject) => {
+      try {
+        const tx = db.transaction(STORE, 'readwrite');
+        const store = tx.objectStore(STORE);
+        const snapshotRequest = store.get(SNAPSHOT);
+        const markerRequest = store.get(FIXED_MODEL_SCENE_MARKER);
+        let completedReads = 0, changed = false, failure: unknown;
+        const seed = () => {
+          if (++completedReads !== 2) return;
+          try {
+            if (markerRequest.result === true) return;
+            const snapshot = snapshotRequest.result as Snapshot | undefined;
+            if (!snapshot?.migratedV57Libraries) throw new Error('Prompt library is not initialized');
+            const entries = unpack(snapshot);
+            if (!entries.some(entry => entry.id === preset.id)) {
+              store.put(pack([preset, ...entries]), SNAPSHOT);
+              changed = true;
+            }
+            // Commit text, media and the marker together. Later edits/deletions
+            // stay intact, including when parent and iframe initialize together.
+            store.put(true, FIXED_MODEL_SCENE_MARKER);
+          } catch (error) { failure = error; tx.abort(); }
+        };
+        snapshotRequest.onsuccess = seed;
+        markerRequest.onsuccess = seed;
+        tx.oncomplete = () => { db.close(); resolve(changed); };
+        tx.onabort = () => { db.close(); reject(failure ?? tx.error ?? snapshotRequest.error ?? markerRequest.error ?? new Error('Preset initialization aborted')); };
+      } catch (error) { db.close(); reject(error); }
+    });
+    fixedModelSceneInitialized = true;
+    if (changed) notifyPromptLibraryChanged('fixed-model-scene-outfit-v1');
+  })().catch(() => {
+    // Retry failed media loads later without seeding a text-only preset.
+  }).finally(() => { fixedModelSceneInitialization = undefined; });
+  return fixedModelSceneInitialization;
+}
+
 let migration: Promise<void> | undefined;
 function initialize(): Promise<void> {
   if (!migration) migration = (async () => {
@@ -555,6 +606,7 @@ export async function loadPromptLibrary(): Promise<PromptLibraryState> {
   await initialize();
   void initializeRoleModelCovers();
   void initializeCharacterOutfitMedia();
+  void initializeFixedModelScenePreset();
   return (await updatePromptLibrary(state => ({ state, result: undefined }), 'category-registry')).state;
 }
 
@@ -618,6 +670,7 @@ export async function persistPromptLibrary(entries: PromptEntry[], baseline: Pro
   await initialize();
   void initializeRoleModelCovers();
   void initializeCharacterOutfitMedia();
+  void initializeFixedModelScenePreset();
   const next = validate(entries), before = validate(baseline);
   return (await updatePromptLibrary(current => {
     const remap = (records: PromptEntry[]) => options.categoryIdentities ? records.map(entry => {
