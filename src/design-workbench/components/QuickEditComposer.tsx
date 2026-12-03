@@ -268,8 +268,8 @@ export function QuickEditComposer({ board, image, phase, onClose, onSubmit, uplo
     }} />, document.body)}
     {referenceSelection}
     {promptPaste.referenceSelection}
-    {shownSavePrompt.value && createPortal(<SavePrompt customCategories={customCategories} categoryIdentities={categoryIdentities} createCategory={createCategory} manageCategories={manageCategories} anchor={shownSavePrompt.value} phase={shownSavePrompt.phase} entries={savedPrompts} uploads={uploads} onUpload={onUpload} onNotify={onNotify} onClose={() => setSavePromptAnchor(null)} onSave={async (name, category, coverUrl, options) => {
-      const result = await storePrompts([{ id: crypto.randomUUID(), name, content: value.trim(), category, coverUrl, referenceImages: await preparePromptReferences(references) }, ...savedPrompts], savedPrompts, options);
+    {shownSavePrompt.value && createPortal(<SavePrompt referenceCount={references.length} customCategories={customCategories} categoryIdentities={categoryIdentities} createCategory={createCategory} manageCategories={manageCategories} anchor={shownSavePrompt.value} phase={shownSavePrompt.phase} entries={savedPrompts} uploads={uploads} onUpload={onUpload} onNotify={onNotify} onClose={() => setSavePromptAnchor(null)} onSave={async (name, category, coverUrl, options, includeReferences) => {
+      const result = await storePrompts([{ id: crypto.randomUUID(), name, content: value.trim(), category, coverUrl, referenceImages: includeReferences ? await preparePromptReferences(references) : [] }, ...savedPrompts], savedPrompts, options);
       if (result.ok) { setSavePromptAnchor(null); onNotify(promptSavedMessage(locale), 'success', { durationMs: PROMPT_SAVED_TOAST_DURATION_MS }); }
       else onNotify(result.message, 'error');
       return result;

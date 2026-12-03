@@ -1,3 +1,5 @@
+import { Divider } from '../../components/ui';
+import { PromptSaveReferencesField } from '../../components/PromptSaveReferencesField';
 import { promptReferenceSaveError } from '../../prompt-reference-save';
 import { copyPromptToClipboard } from '../../prompt-clipboard';
 // Adapted from the v5.3 PromptTools component; v5.4 adds optional prompt covers.
@@ -27,10 +29,12 @@ import { PromptCategoryBadge, PromptCategoryField } from '../../components/Promp
 export type { PromptEntry } from '../../prompt-types';
 type Entry = PromptEntry;
 type PromptCategoryActions = Pick<ReturnType<typeof useSavedPrompts>, 'customCategories' | 'categoryIdentities' | 'createCategory' | 'manageCategories'>;
-export function SavePrompt({anchor,phase,entries,uploads,onUpload,onNotify,onClose,onSave,customCategories,categoryIdentities,createCategory}:{anchor:HTMLElement;phase:'enter'|'exit';entries:Entry[];uploads:LibraryImage[];onUpload:(image:LibraryImage)=>void;onNotify:Notify;onClose:()=>void;onSave:(name:string,category:string,coverUrl?:string,options?:PromptSaveOptions)=>Promise<PromptStoreResult>}&PromptCategoryActions){
+export function SavePrompt({anchor,phase,entries,uploads,onUpload,onNotify,onClose,onSave,customCategories,categoryIdentities,createCategory,referenceCount}:{referenceCount:number;anchor:HTMLElement;phase:'enter'|'exit';entries:Entry[];uploads:LibraryImage[];onUpload:(image:LibraryImage)=>void;onNotify:Notify;onClose:()=>void;onSave:(name:string,category:string,coverUrl?:string,options?:PromptSaveOptions,includeReferences?:boolean)=>Promise<PromptStoreResult>}&PromptCategoryActions){
  const { t, locale } = useLocale();
  const ref=useRef<HTMLDivElement>(null);const nameInput=useRef<HTMLInputElement>(null);const [name,setName]=useState('');const [category,setCategory]=useState('all');const [coverUrl,setCoverUrl]=useState<string>();
  const [addingCategory,setAddingCategory]=useState(false);
+ const [includeReferences,setIncludeReferences]=useState(false);
+ useEffect(()=>{if(phase==='enter')setIncludeReferences(false);},[anchor,phase]);
  const resolveCategory=usePromptCategoryResolver(categoryIdentities);
  const fieldCategoryOptions=getPromptCategories(entries,{category},customCategories);
  const normalizedCategory=resolveCategory(category);
@@ -42,16 +46,18 @@ export function SavePrompt({anchor,phase,entries,uploads,onUpload,onNotify,onClo
    saving.current=true;
    try{
      setBusy(true);
-     await onSave(name.trim(),selectedCategory,coverUrl,{locale});
+     await onSave(name.trim(),selectedCategory,coverUrl,{locale},referenceCount>0&&includeReferences);
    }catch{onNotify(promptReferenceSaveError(locale),'error');}finally{saving.current=false;setBusy(false);}
  };
  useLayoutEffect(()=>{const el=ref.current!;el.showPopover();let frame=0;const place=()=>{const r=anchor.getBoundingClientRect();el.style.left=`${Math.max(8,Math.min(r.left,innerWidth-el.offsetWidth-8))}px`;el.style.top=`${Math.max(8,r.top-el.offsetHeight-8>=8?r.top-el.offsetHeight-8:Math.min(r.bottom+8,innerHeight-el.offsetHeight-8))}px`;frame=requestAnimationFrame(place);};place();el.querySelector('input')?.focus({preventScroll:true});return()=>cancelAnimationFrame(frame);},[anchor]);
  useEffect(()=>{const outside=(e:PointerEvent)=>{if(!saving.current&&!coverReading.current&&!pickerActive.current&&!confirmationActive.current&&e.target instanceof Node&&!ref.current?.contains(e.target)&&!anchor.contains(e.target))onClose();};document.addEventListener('pointerdown',outside,true);return()=>document.removeEventListener('pointerdown',outside,true);},[anchor,onClose]);
- return <div ref={ref} popover="manual" data-overlay data-select-popup role="dialog" aria-label={t('保存提示词')} aria-busy={busy||coverBusy} className="prompt-save-popover prompt-save-popover--designed" data-node-id="152:8357" data-phase={phase} inert={phase==='exit'} onKeyDown={e=>{if(pickerActive.current||confirmationActive.current)return;if(e.key==='Escape'){e.preventDefault();e.stopPropagation();if(!saving.current&&!coverReading.current){onClose();anchor.focus({preventScroll:true});}}if(e.key==='Enter'&&e.target===nameInput.current&&!e.nativeEvent.isComposing){e.preventDefault();void save();}}}>
+ return <div ref={ref} popover="manual" data-overlay data-select-popup role="dialog" aria-label={t('保存提示词')} aria-busy={busy||coverBusy} className="prompt-save-popover prompt-save-popover--designed" data-node-id="515:43930" data-phase={phase} inert={phase==='exit'} onKeyDown={e=>{if(pickerActive.current||confirmationActive.current)return;if(e.key==='Escape'){e.preventDefault();e.stopPropagation();if(!saving.current&&!coverReading.current){onClose();anchor.focus({preventScroll:true});}}if(e.key==='Enter'&&e.target===nameInput.current&&!e.nativeEvent.isComposing){e.preventDefault();void save();}}}>
  <header><h3>{t('保存提示词')}</h3><Button className="prompt-save-close lc-button--icon" aria-label={t('关闭')} disabled={busy} onClick={onClose}><SharedIcon name="promptSaveClose" size={16}/></Button></header>
  <div className="prompt-save-body">
  <label className="prompt-save-title-field"><span className="prompt-save-label">{t('提示词标题')} <em className="prompt-required">*</em></span><div className="prompt-name-input"><input ref={nameInput} aria-label={t('提示词名称')} placeholder={t('请输入名称')} value={name} maxLength={50} required disabled={busy} onChange={e=>setName(e.target.value)}/><span>{name.length}/50</span></div></label>
  <PromptCategoryField onAddingChange={setAddingCategory} size="s" addIcon="promptSaveAdd" onConfirmationActiveChange={active=>{confirmationActive.current=active;}} categories={fieldCategoryOptions} value={selectedCategory} locale={locale} onChange={setCategory} disabled={busy||coverBusy} onCreateCategory={name=>createCategory(name,locale)}/>
+ <PromptSaveReferencesField locale={locale} referenceCount={referenceCount} value={includeReferences} disabled={busy||coverBusy} onChange={setIncludeReferences}/>
+ <Divider/>
  <PromptCoverField compact disabled={busy} value={coverUrl} uploads={uploads} onUpload={onUpload} onChange={setCoverUrl} onBusy={value=>{coverReading.current=value;setCoverBusy(value);}} onPickerActiveChange={active=>{pickerActive.current=active;}} onNotify={onNotify}/>
  </div>
  <footer><Button variant="secondary" disabled={busy} onClick={onClose}>{t('取消')}</Button><Button variant="primary" disabled={addingCategory||busy||coverBusy||!name.trim()} onClick={()=>void save()}>{t('保存')}</Button></footer></div>;

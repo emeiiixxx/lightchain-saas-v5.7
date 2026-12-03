@@ -1,3 +1,5 @@
+import { Divider } from './ui';
+import { PromptSaveReferencesField } from './PromptSaveReferencesField';
 import { preparePromptReferences, promptReferenceSaveError, type PromptReferenceSource } from '../prompt-reference-save';
 import { notify } from './Toast';
 import { useEffect, useId, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode, type ClipboardEventHandler } from 'react';
@@ -38,10 +40,10 @@ export function PromptTools({value,onChange,labels,referenceImages=[],referenceL
  {editorShown.value&&createPortal(<ExpandedPrompt onPaste={onPaste} phase={editorShown.phase} title={labels.prompt} value={value} maxLength={maxLength} onChange={onChange} onClose={()=>setEditorOpen(false)} actions={actions(true)} expandedAction={expandedAction} expandedHeaderAction={expandedHeaderAction} clear={labels.clear}/>,document.body)}
  {libraryShown.value&&createPortal(<PromptLibrary phase={libraryShown.phase} entries={entries} maxLength={maxLength} onStore={store} onClose={()=>setLibraryOpen(false)} onApply={(text,mode,referenceImages)=>{const occupied=mode==='replace'?replaceReferenceSlotsUsed:referenceSlotsUsed;const available=Math.max(0,referenceLimit-occupied);const next=mode==='append'&&value.trim()?value+(value.endsWith('\n')?'':'\n')+text:text;if(next.length>maxLength){notify(mode==='append'?`插入合并后超过${maxLength}字，请先精简原文或选择覆盖`:`提示词超过${maxLength}字，请先精简内容`, 'error');return;}if(onApplyPrompt&&occupied>0&&!available&&referenceImages?.length){notify(locale==='en'?'Reference slots are full. Remove an image before applying this prompt.':locale==='ja'?'参照画像の上限に達しています。画像を削除してから適用してください。':'参考图数量已满，请先移除图片再应用此提示词', 'error');return;}selectReferences(referenceImages,images=>{if(applyPromptRef.current)applyPromptRef.current(next,images,mode);else onChange(next);setLibraryOpen(false);},{limit:onApplyPrompt?available:0,preserveExisting:occupied>0});}}/>,document.body)}
  {referenceSelection}
- {saveShown.value&&createPortal(<SavePrompt anchor={saveShown.value} phase={saveShown.phase} onClose={()=>setAnchor(null)} onSave={async(name,category,coverUrl)=>{const result=await store([{id:crypto.randomUUID(),name,content:value,category,coverUrl,referenceImages:await preparePromptReferences(referenceImages)},...entries],entries);if(result.ok){setAnchor(null);notify(promptSavedMessage(locale),'success',{durationMs:PROMPT_SAVED_TOAST_DURATION_MS});}return result;}}/>, saveShown.value.closest('dialog')??document.body)}
+ {saveShown.value&&createPortal(<SavePrompt referenceCount={referenceImages.length} anchor={saveShown.value} phase={saveShown.phase} onClose={()=>setAnchor(null)} onSave={async(name,category,coverUrl,includeReferences)=>{const result=await store([{id:crypto.randomUUID(),name,content:value,category,coverUrl,referenceImages:includeReferences?await preparePromptReferences(referenceImages):[]},...entries],entries);if(result.ok){setAnchor(null);notify(promptSavedMessage(locale),'success',{durationMs:PROMPT_SAVED_TOAST_DURATION_MS});}return result;}}/>, saveShown.value.closest('dialog')??document.body)}
  </>;
 }
-function SavePrompt({anchor,phase,onClose,onSave}:{anchor:HTMLElement;phase:'enter'|'exit';onClose:()=>void;onSave:(name:string,category:string,coverUrl?:string)=>Promise<PromptStoreResult>}){
+function SavePrompt({anchor,phase,onClose,onSave,referenceCount}:{referenceCount:number;anchor:HTMLElement;phase:'enter'|'exit';onClose:()=>void;onSave:(name:string,category:string,coverUrl?:string,includeReferences?:boolean)=>Promise<PromptStoreResult>}){
  const {entries,locale,uploads,onUpload,customCategories,categoryIdentities,createCategory}=usePromptLibrary();
  const resolveCategory=usePromptCategoryResolver(categoryIdentities);
  const t={
@@ -52,6 +54,8 @@ function SavePrompt({anchor,phase,onClose,onSave}:{anchor:HTMLElement;phase:'ent
  const ref=useRef<HTMLDivElement>(null);const [name,setName]=useState('');const [category,setCategory]=useState('all');const [coverUrl,setCoverUrl]=useState<string>();const [coverBusy,setCoverBusy]=useState(false);const [busy,setBusy]=useState(false);
  const busyRef=useRef(false),coverBusyRef=useRef(false),pickerActive=useRef(false),confirmationActive=useRef(false);
  const blocked=busy||coverBusy;
+ const [includeReferences,setIncludeReferences]=useState(false);
+ useEffect(()=>{if(phase==='enter')setIncludeReferences(false);},[anchor,phase]);
  const [addingCategory,setAddingCategory]=useState(false);
  const fieldCategoryOptions=getPromptCategories(entries,{category},customCategories);
  const normalizedCategory=resolveCategory(category);
@@ -62,17 +66,19 @@ function SavePrompt({anchor,phase,onClose,onSave}:{anchor:HTMLElement;phase:'ent
    busyRef.current=true;
    try{
      setBusy(true);
-     const result=await onSave(name.trim(),selectedCategory,coverUrl);
+     const result=await onSave(name.trim(),selectedCategory,coverUrl,referenceCount>0&&includeReferences);
      if(!result.ok)notify(result.message,'error');
    }catch{notify(promptReferenceSaveError(locale),'error');}finally{busyRef.current=false;setBusy(false);}
  };
  useLayoutEffect(()=>{const el=ref.current!;el.showPopover();let frame=0;const place=()=>{const r=anchor.getBoundingClientRect();el.style.left=`${Math.max(8,Math.min(r.left,innerWidth-el.offsetWidth-8))}px`;el.style.top=`${Math.max(8,r.top-el.offsetHeight-8>=8?r.top-el.offsetHeight-8:Math.min(r.bottom+8,innerHeight-el.offsetHeight-8))}px`;frame=requestAnimationFrame(place);};place();el.querySelector('input')?.focus({preventScroll:true});return()=>cancelAnimationFrame(frame);},[anchor]);
  useEffect(()=>{const outside=(e:PointerEvent)=>{if(!busyRef.current&&!coverBusyRef.current&&!pickerActive.current&&!confirmationActive.current&&e.target instanceof Node&&!ref.current?.contains(e.target)&&!anchor.contains(e.target))onClose();};document.addEventListener('pointerdown',outside,true);return()=>document.removeEventListener('pointerdown',outside,true);},[anchor,onClose]);
- return <div ref={ref} popover="manual" data-overlay data-select-popup data-node-id="152:8357" role="dialog" aria-label={t.title} className="prompt-save-popover prompt-save-popover--designed" data-phase={phase} inert={phase==='exit'} aria-busy={blocked} onKeyDown={e=>{if(e.key==='Escape'&&!pickerActive.current&&!confirmationActive.current){e.preventDefault();e.stopPropagation();if(!busyRef.current&&!coverBusyRef.current){onClose();anchor.focus({preventScroll:true});}}}}>
+ return <div ref={ref} popover="manual" data-overlay data-select-popup data-node-id="515:43930" role="dialog" aria-label={t.title} className="prompt-save-popover prompt-save-popover--designed" data-phase={phase} inert={phase==='exit'} aria-busy={blocked} onKeyDown={e=>{if(e.key==='Escape'&&!pickerActive.current&&!confirmationActive.current){e.preventDefault();e.stopPropagation();if(!busyRef.current&&!coverBusyRef.current){onClose();anchor.focus({preventScroll:true});}}}}>
  <header><h3>{t.title}</h3><Button aria-label={t.close} disabled={blocked} onClick={onClose}><Icon name="promptSaveClose" size={16}/></Button></header>
  <div className="prompt-save-body">
  <label className="prompt-save-title-field"><span className="prompt-save-label">{t.name}<em className="prompt-required">*</em></span><div className="prompt-name-input"><input aria-label={t.name} placeholder={t.placeholder} required value={name} maxLength={50} disabled={blocked} onChange={e=>setName(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&!e.nativeEvent.isComposing){e.preventDefault();e.stopPropagation();void submit();}}}/><span>{name.length}/50</span></div></label>
  <PromptCategoryField onAddingChange={setAddingCategory} size="s" addIcon="promptSaveAdd" onConfirmationActiveChange={active=>{confirmationActive.current=active;}} categories={fieldCategoryOptions} value={selectedCategory} locale={locale} disabled={blocked} onChange={setCategory} onCreateCategory={name=>createCategory(name,locale)}/>
+ <PromptSaveReferencesField locale={locale} referenceCount={referenceCount} value={includeReferences} disabled={blocked} onChange={setIncludeReferences}/>
+ <Divider/>
  <PromptCoverField compact disabled={busy} value={coverUrl} uploads={uploads} onUpload={onUpload} onChange={setCoverUrl} locale={locale} onBusy={value=>{coverBusyRef.current=value;setCoverBusy(value);}} onPickerActiveChange={value=>{pickerActive.current=value;}}/>
  </div>
  <footer><Button variant="secondary" disabled={blocked} onClick={onClose}>{t.cancel}</Button><Button variant="primary" disabled={addingCategory||!name.trim()||blocked} onClick={()=>void submit()}>{t.save}</Button></footer></div>;
