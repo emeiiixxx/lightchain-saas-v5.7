@@ -18,6 +18,7 @@ const ROLE_MODEL_COVERS_MARKER = 'seed:role-model-covers-v1';
 const CHARACTER_OUTFIT_MARKER = 'seed:character-outfit-v1';
 const CHARACTER_OUTFIT_MEDIA_MARKER = 'seed:character-outfit-media-v1';
 const FIXED_MODEL_SCENE_MARKER = 'seed:fixed-model-scene-outfit-v1';
+const FIXED_MODEL_SCENE_COVER_MARKER = 'migration:fixed-model-scene-cover-v2';
 const roleModelCoverFiles = [
   'asian-female', 'white-female', 'latina-female', 'black-female',
   'asian-male', 'white-male', 'latino-male', 'black-male',
@@ -408,10 +409,11 @@ let fixedModelSceneInitialized = false;
 function initializeFixedModelScenePreset(): Promise<void> {
   if (fixedModelSceneInitialized) return Promise.resolve();
   if (!fixedModelSceneInitialization) fixedModelSceneInitialization = (async () => {
-    if (await readPresetMediaMarker(FIXED_MODEL_SCENE_MARKER)) { fixedModelSceneInitialized = true; return; }
+    if (await readPresetMediaMarker(FIXED_MODEL_SCENE_COVER_MARKER)) { fixedModelSceneInitialized = true; return; }
     const { path, ...reference } = fixedModelSceneMedia.reference;
-    const [coverUrl, url] = await Promise.all([
+    const [coverUrl, previousCoverUrl, url] = await Promise.all([
       readPromptCoverDataUrl(`${import.meta.env.BASE_URL}${fixedModelSceneMedia.coverPath}`),
+      readPromptCoverDataUrl(`${import.meta.env.BASE_URL}${fixedModelSceneMedia.previousCoverPath}`),
       readPromptCoverDataUrl(`${import.meta.env.BASE_URL}${path}`),
     ]);
     const [preset] = validate([{ ...fixedModelScenePreset, coverUrl, referenceImages: [{ ...reference, url }] }]);
@@ -422,31 +424,41 @@ function initializeFixedModelScenePreset(): Promise<void> {
         const store = tx.objectStore(STORE);
         const snapshotRequest = store.get(SNAPSHOT);
         const markerRequest = store.get(FIXED_MODEL_SCENE_MARKER);
+        const coverMarkerRequest = store.get(FIXED_MODEL_SCENE_COVER_MARKER);
         let completedReads = 0, changed = false, failure: unknown;
         const seed = () => {
-          if (++completedReads !== 2) return;
+          if (++completedReads !== 3) return;
           try {
-            if (markerRequest.result === true) return;
+            if (coverMarkerRequest.result === true) return;
             const snapshot = snapshotRequest.result as Snapshot | undefined;
             if (!snapshot?.migratedV57Libraries) throw new Error('Prompt library is not initialized');
             const entries = unpack(snapshot);
-            if (!entries.some(entry => entry.id === preset.id)) {
+            const index = entries.findIndex(entry => entry.id === preset.id);
+            if (index === -1 && markerRequest.result !== true) {
               store.put(pack([preset, ...entries]), SNAPSHOT);
+              changed = true;
+            } else if (index !== -1 && entries[index].coverUrl === previousCoverUrl) {
+              // Replace only the old example cover; keep custom covers and all
+              // user edits to the prompt, references and category unchanged.
+              entries[index] = { ...entries[index], coverUrl };
+              store.put(pack(entries), SNAPSHOT);
               changed = true;
             }
             // Commit text, media and the marker together. Later edits/deletions
             // stay intact, including when parent and iframe initialize together.
             store.put(true, FIXED_MODEL_SCENE_MARKER);
+            store.put(true, FIXED_MODEL_SCENE_COVER_MARKER);
           } catch (error) { failure = error; tx.abort(); }
         };
         snapshotRequest.onsuccess = seed;
         markerRequest.onsuccess = seed;
+        coverMarkerRequest.onsuccess = seed;
         tx.oncomplete = () => { db.close(); resolve(changed); };
-        tx.onabort = () => { db.close(); reject(failure ?? tx.error ?? snapshotRequest.error ?? markerRequest.error ?? new Error('Preset initialization aborted')); };
+        tx.onabort = () => { db.close(); reject(failure ?? tx.error ?? snapshotRequest.error ?? markerRequest.error ?? coverMarkerRequest.error ?? new Error('Preset initialization aborted')); };
       } catch (error) { db.close(); reject(error); }
     });
     fixedModelSceneInitialized = true;
-    if (changed) notifyPromptLibraryChanged('fixed-model-scene-outfit-v1');
+    if (changed) notifyPromptLibraryChanged('fixed-model-scene-cover-v2');
   })().catch(() => {
     // Retry failed media loads later without seeding a text-only preset.
   }).finally(() => { fixedModelSceneInitialization = undefined; });

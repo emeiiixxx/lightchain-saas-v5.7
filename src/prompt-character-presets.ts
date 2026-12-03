@@ -26,7 +26,8 @@ export const fixedModelScenePreset: PromptEntry = {
 
 // Store only the reusable model/scene. Each use supplies a different garment.
 export const fixedModelSceneMedia = {
-  coverPath: 'assets/prompt-character-outfit-v57/cover.jpg',
+  coverPath: 'assets/prompt-character-outfit-v57/fixed-model-scene-cover.png',
+  previousCoverPath: 'assets/prompt-character-outfit-v57/cover.jpg',
   reference: {
     id: 'v57-fixed-model-scene-reference',
     name: '固定模特与棚拍场景',
