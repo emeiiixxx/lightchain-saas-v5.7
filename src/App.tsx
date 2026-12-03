@@ -38,6 +38,10 @@ import { BatchEditNode } from './components/BatchEditNode';
 import { DirectedFusionNode } from './components/DirectedFusionNode';
 import { FlatLayNode } from './components/FlatLayNode';
 import { MaterialWorkflowNode } from './components/MaterialWorkflowNode';
+import { VideoIcon } from './components/VideoIcon';
+import { canGenerateMaterialWorkflow, materialWorkflowTitle } from './material-workflow';
+import { fusionQuickImagePatch, fusionQuickImageWorkflow } from './fusion-quick-image';
+import { createMaterialDemoResults } from './video-workspace-demo';
 import { cropMaterialGrid, gridCropExample } from './grid-crop';
 import { fusionGridSplitInputKey, fusionGridSplitWorkflow, placeFusionGridResults } from './fusion-grid-split';
 import { createWorkflowExample, workflowExampleResult } from './workflow-examples';
@@ -685,7 +689,7 @@ export default function App() {
     if (id === 'fusion' || id === 'directed' || id === 'lingerie' || id === 'flat') { void openWorkflowExample(id); return; }
     uploadEpoch.current++; setReading(false); setMenu(null); setModal(id);
   }
-  async function openWorkflowExample(kind: Exclude<WorkflowKind, 'merge' | 'gridSplit'>) {
+  async function openWorkflowExample(kind: Exclude<WorkflowKind, 'merge' | 'gridSplit' | 'quick'>) {
     if (reading || imageRef.current.length) return;
     const epoch = ++uploadEpoch.current;
     setReading(true); setMenu(null);
@@ -733,13 +737,38 @@ export default function App() {
     setImages(imageRef.current);
     setSelectedIds([image.id]); revealFusion({...image, fusion: imageRef.current.find(item => item.id === next.id)!.fusion});
   }
+  function addQuickImageFromMenu() {
+    if (!canvasMenu || canvasReference) return;
+    const current = imageRef.current;
+    const id = crypto.randomUUID();
+    const position = { x: canvasMenu.worldX, y: canvasMenu.worldY };
+    const fusion = { ...newFusionSettings('quick'), position };
+    const node: CanvasImage | null = canvasMenu.kind === 'image' && canvasMenu.imageId
+      ? createFusionEditor(current, canvasMenu.imageId, id, 'quick')
+      : { id, name: '', url: '', nodeOnly: true, ...position,
+        width: workflowWidth(fusion), height: workflowHeight(fusion), fusion };
+    if (!node) return;
+    remember(current);
+    imageRef.current = [...current, node];
+    selectedRef.current = [`${id}:fusion`];
+    setImages(imageRef.current); setSelectedIds(selectedRef.current);
+    if (canvas.current) {
+      const area = canvasSafeArea(canvas.current.clientWidth, canvas.current.clientHeight);
+      const position = fusionPosition(node), zoom = viewRef.current.zoom;
+      animateView({ zoom,
+        x: area.x + area.width / 2 - (position.x + workflowWidth(node.fusion) / 2) * zoom,
+        y: area.y + area.height / 2 - (position.y + workflowHeight(node.fusion) / 2) * zoom,
+      });
+    }
+    canvas.current?.focus({ preventScroll: true });
+  }
   function regenerateResult(resultId: string) {
     const current = imageRef.current;
     const result = current.find(image => image.id === resultId && !image.generation);
     const editor = current.find(image => image.id === result?.generatedByEditorId && image.fusion);
-    if (!editor?.fusion || (!isReferenceOnlyFusion(editor.fusion) && (isMultiInputWorkflow(editor.fusion) ? !workflowInputs(editor.fusion).length : !workflowMainSource(current, editor)))) { announce(t.resultEditorUnavailable); return; }
+    if (!editor?.fusion || (editor.fusion.kind !== 'quick' && !isReferenceOnlyFusion(editor.fusion) && (isMultiInputWorkflow(editor.fusion) ? !workflowInputs(editor.fusion).length : !workflowMainSource(current, editor)))) { announce(t.resultEditorUnavailable); return; }
     const settings = editor.fusion;
-    if (((settings.kind ?? 'fusion') === 'fusion' || settings.kind === 'merge' || settings.kind === 'batch' || settings.kind === 'lingerie') && !settings.prompt.trim() || (settings.kind === 'directed' && !settings.directedPoints?.length)) {
+    if (((settings.kind ?? 'fusion') === 'fusion' || settings.kind === 'quick' || settings.kind === 'merge' || settings.kind === 'batch' || settings.kind === 'lingerie') && !settings.prompt.trim() || (settings.kind === 'directed' && !settings.directedPoints?.length)) {
       announce(t.resultConfigRequired); return;
     }
     generateDemo(editor.id, result?.generatedFromReferenceId);
@@ -754,6 +783,7 @@ export default function App() {
     element.focus({ preventScroll: true });
   }
   function workflowFilenameTitle(kind: WorkflowKind) {
+    if (kind === 'quick') return materialWorkflowTitle('quick', locale);
     return kind === 'gridSplit' ? t.gridSplit : kind === 'batch' ? t.batchEdit : kind === 'merge' ? t.mergeImages : kind === 'directed' ? t.directed
       : kind === 'lingerie' ? t.lingerie : kind === 'flat' ? t.flat : t.fusion;
   }
@@ -768,7 +798,7 @@ export default function App() {
     const slots = results.map(result => ({ ...result, url: '', generatedTaskId: id,
       generation: { taskId: id, status: 'running' as const } }));
     remember(previous);
-    imageRef.current = isReferenceOnlyFusion(editor.fusion)
+    imageRef.current = isReferenceOnlyFusion(editor.fusion) || editor.fusion?.kind === 'quick'
       ? withCanvasOriginOrder(appendFusionResults(previous, editor.id, slots), previous)
       : centerAddedFusionBranches(previous, withCanvasOriginOrder([...previous, ...slots], previous));
     selectedRef.current = slots.map(result => result.id);
@@ -799,6 +829,17 @@ export default function App() {
     if (!editor?.fusion) return;
     if (workflowSources(current, editor).some(source => source.generation)) return;
     if (editor.fusion.kind === 'gridSplit') { void generateGridSplit(editor); return; }
+    if (editor.fusion.kind === 'quick') {
+      const workflow = fusionQuickImageWorkflow(editor);
+      if (!canGenerateMaterialWorkflow(workflow)) return;
+      if (workflow.references.length > workflowReferenceLimit(editor.fusion)) { announce(referenceLimitMessage(editor.id)); return; }
+      const position = fusionPosition(editor);
+      startImageTask(editor, createMaterialDemoResults(workflow, locale).map(result => ({ ...result,
+        x: position.x + workflowWidth(editor.fusion) + FUSION_GAP,
+        y: position.y + (workflowHeight(editor.fusion) - result.height) / 2,
+      })));
+      return;
+    }
     if (editor.fusion?.batchFlat || editor.fusion?.kind === 'batch') { generateBatchResults(editor, referenceId); return; }
     if (editor.fusion?.kind === 'directed' && !editor.fusion.directedPoints?.length) return;
     if (((editor.fusion.kind ?? 'fusion') === 'fusion' || editor.fusion.kind === 'lingerie') && !editor.fusion.prompt.trim()) return;
@@ -1172,7 +1213,7 @@ export default function App() {
         : n.fusion?.kind === 'batch' ? { ...n, fusion: { ...n.fusion, mainImages: batchMainImages(n.fusion).map(main => {
           const current = sources.find(image => image.id === main.sourceImageId);
           return current ? { ...main, name: current.name, url: current.url } : main;
-        }) } } : isReferenceOnlyFusion(n.fusion) || n.fusion?.kind === 'gridSplit' ? { ...n, fusion: { ...n.fusion!, references: fusionReferences(n.fusion).map(reference => {
+        }) } } : isReferenceOnlyFusion(n.fusion) || n.fusion?.kind === 'gridSplit' || n.fusion?.kind === 'quick' ? { ...n, fusion: { ...n.fusion!, references: fusionReferences(n.fusion).map(reference => {
           const current = sources.find(image => image.id === reference.sourceImageId);
           return current ? { ...reference, name: current.name, url: current.url } : reference;
         }) } } : n;
@@ -1182,7 +1223,14 @@ export default function App() {
         style={{ left: fusionPosition(n).x, top: fusionPosition(n).y, width: workflowWidth(n.fusion), height: renderedWorkflowHeight(n), zIndex: foregroundIds.has(`${n.id}:fusion`) ? 3 : raisedIds.has(n.id) ? 2 : undefined } as React.CSSProperties}
         onFocus={e => { if (e.target === e.currentTarget && document.documentElement.dataset.focusNavigation === 'keyboard' && !canvasReference && !selectedRef.current.includes(`${n.id}:fusion`)) setSelectedIds([`${n.id}:fusion`]); }}
         >
-        {n.fusion?.kind === 'gridSplit'
+        {n.fusion?.kind === 'quick'
+          ? <MaterialWorkflowNode node={fusionQuickImageWorkflow(editorImage)} locale={locale}
+            onChange={patch => sceneEvents.updateFusion(n.id, fusionQuickImagePatch(patch))}
+            onReference={(_field, source) => sceneEvents.openImagePicker(n.id, source)}
+            onPreview={reference => setPreviewImage(images.find(image => !image.nodeOnly && image.id === reference.sourceImageId)
+              ?? { id: reference.id, name: reference.name, url: reference.url, x: 0, y: 0, width: 360, height: 480 })}
+            onGenerate={() => sceneEvents.generateDemo(n.id)} />
+          : n.fusion?.kind === 'gridSplit'
           ? <MaterialWorkflowNode node={fusionGridSplitWorkflow(editorImage)} locale={locale} preparing={preparingGridIds.has(n.id)}
             onChange={patch => sceneEvents.updateFusion(n.id, {
               ...(patch.grid !== undefined ? { grid: patch.grid } : {}),
@@ -1377,6 +1425,7 @@ export default function App() {
     <DesignWorkspace active={page === 'design'} locale={locale} theme={resolvedTheme} />
 
     <CanvasContextMenu point={canvasMenu} canPaste={!!canvasClipboard.current} locale={locale} onClose={closeCanvasMenu}
+      items={[{ id: 'quick', label: materialWorkflowTitle('quick', locale), icon: <VideoIcon name="contextQuick" size={20} />, onSelect: addQuickImageFromMenu }]}
       onDownload={() => { closeCanvasMenu(); void downloadSelected(); }}
       onCopy={() => { void copySelectedFromMenu(); }}
       onDuplicate={() => { duplicateSelected(); closeCanvasMenu(); }}

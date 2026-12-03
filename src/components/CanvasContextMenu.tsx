@@ -22,6 +22,7 @@ type Props = {
   uploadLabel?: string;
   itemMenuLabel?: string;
   groups?: CanvasMenuGroup[];
+  items?: CanvasMenuGroup['items'];
   uploadIcon?: ReactNode;
   pasteIcon?: ReactNode;
   submenuIndicator?: ReactNode;
@@ -37,7 +38,7 @@ type Props = {
   onDelete?: () => void;
 };
 
-export function CanvasContextMenu({ point, canPaste, locale, uploadLabel, itemMenuLabel, groups, uploadIcon, pasteIcon, submenuIndicator, nodeId, onClose, onUpload, onPaste, onDownload, onCopy, onDuplicate, onSetCover, isProjectCover, onDelete }: Props) {
+export function CanvasContextMenu({ point, canPaste, locale, uploadLabel, itemMenuLabel, groups, items, uploadIcon, pasteIcon, submenuIndicator, nodeId, onClose, onUpload, onPaste, onDownload, onCopy, onDuplicate, onSetCover, isProjectCover, onDelete }: Props) {
   const shown = usePresence(point);
   const showCoverNew = useShowProjectCoverNew();
   const ref = useRef<HTMLDivElement>(null);
@@ -97,6 +98,12 @@ export function CanvasContextMenu({ point, canPaste, locale, uploadLabel, itemMe
       } else if (event.key === 'Escape') { event.preventDefault(); onClose(); }
       if (event.key === 'Tab') onClose();
     }}>
+    {items?.map(item => <button key={item.id} type="button" role="menuitem" className="lc-select-option"
+      onPointerEnter={() => setActiveGroup(null)} onFocus={() => setActiveGroup(null)}
+      onClick={() => { item.onSelect(); onClose(); }}>
+      {item.icon}<span className="canvas-context-label">{item.label}</span>
+    </button>)}
+    {!!items?.length && <div className="canvas-context-divider" role="separator" />}
     {imageMenu ? <>
       {onDownload && <><button type="button" role="menuitem" className="lc-select-option" onClick={onDownload}><Icon name="mediaContextDownload" size={20} /><span className="canvas-context-label">{imageLabels[1]}</span></button>
       <div className="canvas-context-divider" role="separator" /></>}
