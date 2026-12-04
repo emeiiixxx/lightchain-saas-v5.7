@@ -124,3 +124,34 @@
 .video-parameter-segments--ratios button[aria-checked='true'] { border-radius: var(--radius-base); }
 .video-parameter-segments--ratios .icon { flex-shrink: 0; }
 
+/* Figma 551:50583: current value above a Beta Slider with inline range labels. */
+.video-duration-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.video-duration-value {
+  padding-inline: var(--spacing-base);
+  color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 16px;
+}
+.video-duration-range {
+  padding: var(--spacing-base);
+  border-radius: var(--radius-base);
+  background: var(--control-fill-hover);
+}
+.video-duration-slider-row {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-base);
+  height: 14px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 16px;
+}
+.video-duration-slider-row > span { flex-shrink: 0; }
+.video-duration-slider-row > .lc-slider { flex: 1; width: auto; }
+

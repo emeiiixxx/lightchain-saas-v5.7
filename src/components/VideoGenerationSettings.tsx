@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import type { Locale } from '../i18n';
 import { clampVideoDuration, videoDurationLimit, videoGenerationConfig, type VideoWorkflow } from '../video-workflow';
 import { usePresence } from '../usePresence';
+import { Slider } from './Slider';
 import { Icon } from './ui';
 import '../tooltip.css';
 import '../video-generation-settings.css';
@@ -51,10 +52,7 @@ export function VideoGenerationSettings({ locale, value, onChange, autoIcon, che
   const config = videoGenerationConfig[generationMode];
   const durationLimit = videoDurationLimit(generationMode);
   const duration = clampVideoDuration(value.duration, generationMode);
-  const durationOptions = Array.from({ length: durationLimit / 5 }, (_, index) => {
-    const seconds = (index + 1) * 5;
-    return { value: `${seconds}s`, label: `${seconds}${t.seconds}` };
-  });
+  const durationSeconds = Number.parseInt(duration, 10);
   const showRatio = value.mode === 'references';
   const summary = [
     includeModeInSummary && t[generationMode],
@@ -161,9 +159,19 @@ export function VideoGenerationSettings({ locale, value, onChange, autoIcon, che
         </button>}
       </div><ParameterSegments label={t.resolution} value={value.resolution} onChange={resolution => onChange({ resolution })}
         options={config.resolutions.map(resolution => ({ value: resolution, label: resolution === '480p' ? t.sample : resolution }))} /></section>
-      <section className="video-duration-setting"><h3>{t.duration}</h3>
-        <ParameterSegments label={t.duration} value={duration} options={durationOptions}
-          onChange={nextDuration => onChange({ duration: nextDuration })} />
+      <section className="video-duration-setting">
+        <div className="video-duration-heading"><h3>{t.duration}</h3>
+          <output className="video-duration-value" htmlFor={`${id}-duration`}>{durationSeconds}{t.seconds}</output>
+        </div>
+        <div className="video-duration-range">
+          <div className="video-duration-slider-row">
+            <span aria-hidden="true">5{t.seconds}</span>
+            <Slider id={`${id}-duration`} min={5} max={durationLimit} step={5} value={durationSeconds}
+              aria-label={t.duration} aria-valuetext={`${durationSeconds}${t.seconds}`}
+              onChange={event => onChange({ duration: `${event.currentTarget.value}s` })} />
+            <span aria-hidden="true">{durationLimit}{t.seconds}</span>
+          </div>
+        </div>
       </section>
       <section><h3>{t.audio}</h3><ParameterSegments label={t.audio} value={value.audio ?? 'auto'} onChange={audio => onChange({ audio: audio === 'mute' ? 'mute' : 'auto' })}
         options={config.audioOptions.map(audio => ({ value: audio, label: audio === 'mute' ? t.mute : t.smart }))} /></section>
