@@ -9,7 +9,7 @@ export function copyPromptReferences(images: readonly PromptReferenceImage[]): P
 // A separate main-image slot is preserved by its owner, outside this list.
 export function applyPromptReferences<T extends { id: string }>(
   existing: readonly T[], incoming: readonly T[], mode: 'replace' | 'append',
-  { keepFirst = true, canvasFirst = true } = {},
+  { keepFirst = true, canvasFirst = false } = {},
 ): T[] {
   const retained = mode === 'append' ? existing : keepFirst ? existing.slice(0, 1) : [];
   return [...retained, ...incoming.map((image, index) => ({

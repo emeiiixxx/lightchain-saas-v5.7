@@ -4,8 +4,15 @@ import { FLOW_BRANCH_GAP } from './canvas-connected-layout';
 type EditorBox = Pick<CanvasImage, 'id' | 'x' | 'y' | 'width' | 'height'>;
 type MediaSizer = (image: CanvasImage) => CanvasImage;
 
-// Materialize embedded references once, in the same snapshot as their editor.
-// Existing canvas bindings are reused; repeated normalization adds no duplicates.
+// Node upload/library pickers own an embedded image, not a canvas instance.
+export function createNodeImageReference(image: Pick<FusionReference, 'name' | 'url' | 'width' | 'height' | 'naturalWidth' | 'naturalHeight'>): FusionReference {
+  return { id: crypto.randomUUID(), name: image.name, url: image.url,
+    width: image.width, height: image.height, naturalWidth: image.naturalWidth, naturalHeight: image.naturalHeight,
+    thumbnailOnly: true };
+}
+
+// Keep legacy canvas bindings readable. New node-owned thumbnails opt out;
+// they must never create canvas media during normalization or undo/redo.
 export function createFlowReferenceBinder(images: CanvasImage[], scene: EditorBox[], sizeMedia?: MediaSizer) {
   const byId = new Map(images.filter(image => !image.nodeOnly).map(image => [image.id, image]));
   const occupied = [...scene];

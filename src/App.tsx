@@ -61,7 +61,7 @@ import { canvasMediaDisplayName, createCanvasFileNamer } from './canvas-media-fi
 import { isProjectCoverCandidate, projectCoverMessages, resolveProjectCover, toggleProjectCover, withProjectCoverOrder } from './canvas-project-cover';
 import { getMotionDurationMs } from './motion';
 import { PromptLibraryProvider } from './PromptLibraryContext';
-import { materializeFusionReferences, sizeFlowReferenceImage } from './flow-reference-media';
+import { createNodeImageReference, materializeFusionReferences, sizeFlowReferenceImage } from './flow-reference-media';
 import { fusionCanvasReferenceCandidates } from './fusion-canvas-references';
 
 type Theme = 'dark' | 'light' | 'system';
@@ -1081,35 +1081,12 @@ export default function App() {
       const descendants = workflowDescendantIds(current, target);
       if (incoming.some(item => descendants.has(item.id))) { reportMergeCycle(); return; }
     }
-    const occupied = canvasNodes(current);
-    const position = fusionPosition(owner);
-    const created: CanvasImage[] = [];
-    const references = incoming.map(item => {
-      const source = current.find(image => image.id === item.id && !image.nodeOnly);
-      if (source) return { id: source.id, sourceImageId: source.id, name: source.name, url: source.url };
-      const x = position.x - item.width - 80;
-      let y = position.y + (workflowHeight(owner.fusion) - item.height) / 2;
-      let collisions;
-      while ((collisions = occupied.filter(node => x < node.x + node.width + 16 && x + item.width + 16 > node.x && y < node.y + node.height + FLOW_BRANCH_GAP && y + item.height + FLOW_BRANCH_GAP > node.y)).length) {
-        y = Math.max(...collisions.map(node => node.y + node.height)) + FLOW_BRANCH_GAP;
-      }
-      const added: CanvasImage = { id: crypto.randomUUID(), name: item.name, url: item.url, width: item.width, height: item.height, x, y, layoutTaskId: target };
-      created.push(added); occupied.push(added);
-      return { id: added.id, sourceImageId: added.id, name: added.name, url: added.url };
-    });
-    const independent = standaloneTaskInputs(current);
-    const adopted = new Set(references.filter(ref => independent.has(ref.sourceImageId)).map(ref => ref.sourceImageId));
-    const fusion: FusionSettings = { ...owner.fusion, ...(owner.fusion.kind === 'batch'
+    const references = incoming.map(item => source === 'upload' ? createNodeImageReference(item)
+      : { id: item.id, sourceImageId: item.id, name: item.name, url: item.url, width: item.width, height: item.height });
+    // Keep uploads in the node. Existing canvas picks keep their original binding.
+    updateFusion(target, owner.fusion.kind === 'batch'
       ? { mainImages: [...existing, ...references] }
-      : { references: [...existing, ...references], reference: undefined }) };
-    const height = workflowHeight(fusion);
-    const nextPosition = source === 'canvas' || owner.fusion.positionPinned ? position : { ...position, y: position.y - (height - workflowHeight(owner.fusion)) / 2 };
-    remember(current);
-    const next = [...current.map(item => item.id === target
-      ? { ...item, ...(item.nodeOnly ? { ...nextPosition, height } : {}), fusion: { ...fusion, position: nextPosition } }
-      : adopted.has(item.id) ? { ...item, layoutTaskId: target } : item), ...created];
-    imageRef.current = source === 'canvas' ? next : centerAddedFusionBranches(current, next);
-    setImages(imageRef.current);
+      : { references: [...existing, ...references], reference: undefined }, true);
   }
   function reportMergeCycle() {
     announce(locale === 'en' ? 'Choose an image outside this node’s downstream results.' : locale === 'ja' ? 'このノードの生成結果以外の画像を選択してください。' : '不能将此节点及其后续步骤的结果用作输入，请选择其他图片。');
@@ -1140,17 +1117,14 @@ export default function App() {
       if (additions.some(item => descendants.has(item.id))) { reportMergeCycle(); return; }
     }
     const existing = fusionReferences(owner.fusion);
-    const instantFusion = isReferenceOnlyFusion(owner.fusion);
-    const incoming = additions.map((item, index) => {
-      if (instantFusion && (source === 'canvas' || existing.length > 0 || index > 0)) {
-        return { ...item, sourceImageId: undefined, thumbnailOnly: true };
-      }
+    const incoming = additions.map(item => {
+      if (source === 'upload') return createNodeImageReference(item);
       const linked = current.some(image => !image.nodeOnly && image.id === item.id && image.url === item.url);
-      return { ...item, sourceImageId: linked ? item.id : undefined };
+      return { ...item, sourceImageId: linked ? item.id : undefined, thumbnailOnly: !linked };
     });
     const references = [...new Map([...existing, ...incoming].map(item => [merge ? item.id : item.url, item])).values()];
     if (references.length > workflowReferenceLimit(owner.fusion)) { announce(referenceLimitMessage(target)); return; }
-    updateFusion(target, { references, reference: undefined }, source === 'canvas');
+    updateFusion(target, { references, reference: undefined }, true);
   }
   function toggleCanvasReference(id: string) {
     if (!canvasReference) return;
@@ -1237,7 +1211,8 @@ export default function App() {
               ...(patch.references ? { references: patch.references, reference: undefined } : {}),
             })}
             onReference={(_field, source) => sceneEvents.openImagePicker(n.id, source)}
-            onPreview={reference => setPreviewImage(images.find(image => !image.nodeOnly && image.id === reference.sourceImageId) ?? null)}
+            onPreview={reference => setPreviewImage(images.find(image => !image.nodeOnly && image.id === reference.sourceImageId)
+              ?? { ...reference, x: 0, y: 0, width: reference.width ?? 360, height: reference.height ?? 360 })}
             onGenerate={() => sceneEvents.generateDemo(n.id)} />
           : n.fusion?.kind === 'batch'
           ? <BatchEditNode image={editorImage} locale={locale} onChange={patch => sceneEvents.updateFusion(n.id, patch)} onMainImages={source => sceneEvents.openImagePicker(n.id, source, 'main')} onReference={source => sceneEvents.openImagePicker(n.id, source)} onGenerate={() => sceneEvents.generateDemo(n.id)} />
@@ -1512,7 +1487,7 @@ export default function App() {
       if (!target) { setMainTarget(null); return; }
       const id = crypto.randomUUID();
       remember(imageRef.current);
-      setImages(previous => centerAddedFusionBranches(previous, restoreWorkflowMain(previous, target.id, item, id)));
+      setImages(previous => restoreWorkflowMain(previous, target.id, item, id));
       setSelectedIds([`${target.id}:fusion`]); setMainTarget(null);
     }} />}
     {shownReference.value && <AssetPicker key={`reference:${shownReference.value.target}:${shownReference.value.role ?? 'reference'}`} locale={locale} phase={shownReference.phase} uploads={images.find(n => n.id === shownReference.value!.target)?.fusion?.kind === 'gridSplit' ? [gridCropExample, ...uploads] : uploads} onUpload={rememberUpload} onClose={() => setReferenceTarget(null)}
@@ -1537,7 +1512,7 @@ export default function App() {
         const editor = imageRef.current.find(n => n.id === directedTarget.editorId && n.fusion?.kind === 'directed');
         if (!editor?.fusion) { setDirectedTarget(null); return; }
         const points = editor.fusion.directedPoints ?? [];
-        const reference = { ...item };
+        const reference = createNodeImageReference(item);
         if (workflowDescendantIds(imageRef.current, editor.id).has(item.id)) { reportMergeCycle(); return; }
         const next = directedTarget.pointId
           ? points.map(point => point.id === directedTarget.pointId ? { ...point, reference, maskPreviewUrl: undefined, maskSourceUrl: undefined } : point)

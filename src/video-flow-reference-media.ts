@@ -6,8 +6,8 @@ import { sizeVideoCanvasMedia, type VideoCanvasMedia } from './video-canvas-medi
 
 type Scene = { images: VideoCanvasMedia[]; workflows: VideoWorkflow[]; materialWorkflows?: MaterialWorkflow[]; upscaleWorkflows?: VideoUpscaleWorkflow[] };
 
-// New video uploads already create connected media. This also upgrades older
-// editor-only image slots, including first/end frames and multi-view back images.
+// Preserve older canvas-bound scenes. New node image uploads are marked
+// thumbnailOnly and stay embedded, including first/end frames and back images.
 export function materializeVideoReferences<T extends Scene>(scene: T): T {
   const { bind, added } = createFlowReferenceBinder(scene.images, [...scene.images,
     ...scene.workflows.map(videoWorkflowBox), ...(scene.materialWorkflows ?? []).map(materialWorkflowBox),

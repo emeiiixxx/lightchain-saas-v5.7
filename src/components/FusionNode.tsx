@@ -103,7 +103,7 @@ export function FusionNode({ image, locale, onChange, onAddMain, onReference, on
   const retainedOnReplace = referenceOnly || merge ? references.slice(0, 1) : [];
   function applyPrompt(prompt: string, images: PromptReferenceImage[], mode: 'replace' | 'append') {
     onChange({ prompt, references: applyPromptReferences<FusionReference>(references, images, mode, {
-      keepFirst: referenceOnly || merge, canvasFirst: referenceOnly || merge,
+      keepFirst: referenceOnly || merge, canvasFirst: false,
     }), reference: undefined });
     setError(false);
   }

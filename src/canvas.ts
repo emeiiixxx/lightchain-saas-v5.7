@@ -20,7 +20,7 @@ export type FlatRegion = 'top' | 'bottom' | 'full';
 export type FlatFace = 'front' | 'back';
 export type DirectedFusionPoint = { id: string; reference: FusionReference; maskPreviewUrl?: string; maskSourceUrl?: string };
 export const MAX_DIRECTED_POINTS = 3;
-export type FusionSettings = { positionPinned?: boolean; kind?: WorkflowKind; position?: { x: number; y: number }; prompt: string; ratio: string; ratioMode?: 'custom'; customRatioInput?: { width: string; height: string }; resolution: string; count?: number; smartExpand?: boolean; reference?: FusionReference; references?: FusionReference[]; mainImages?: FusionReference[]; directedPoints?: DirectedFusionPoint[]; flatRegion?: FlatRegion; flatFace?: FlatFace; batchFlat?: boolean; grid?: 4 | 9; drawingGuide?: DrawingGuide };
+export type FusionSettings = { positionPinned?: boolean; kind?: WorkflowKind; position?: { x: number; y: number }; prompt: string; ratio: string; ratioMode?: 'custom'; customRatioInput?: { width: string; height: string }; resolution: string; count?: number; smartExpand?: boolean; reference?: FusionReference; references?: FusionReference[]; mainImage?: FusionReference; mainImages?: FusionReference[]; directedPoints?: DirectedFusionPoint[]; flatRegion?: FlatRegion; flatFace?: FlatFace; batchFlat?: boolean; grid?: 4 | 9; drawingGuide?: DrawingGuide };
 export const fusionReferences = (settings?: FusionSettings): FusionReference[] => settings?.references ?? (settings?.reference ? [settings.reference] : []);
 export const batchMainImages = (settings?: FusionSettings): FusionReference[] => settings?.mainImages ?? [];
 export const workflowInputs = (settings?: FusionSettings): FusionReference[] => settings?.kind === 'batch' ? batchMainImages(settings) : fusionReferences(settings);
@@ -133,7 +133,12 @@ export function normalizeFusionReferences(items: CanvasImage[], onEditorSplit?: 
 export function workflowMainSource(items: CanvasImage[], editor: CanvasImage): CanvasImage | undefined {
   if (isMultiInputWorkflow(editor.fusion)) return undefined;
   const id = editor.editorSourceId ?? (!editor.nodeOnly ? editor.id : undefined);
-  return items.find(item => !item.nodeOnly && item.id === id);
+  const source = items.find(item => !item.nodeOnly && item.id === id);
+  if (source) return source;
+  const embedded = editor.fusion?.mainImage;
+  return embedded ? { ...embedded, x: 0, y: 0,
+    width: embedded.width ?? embedded.naturalWidth ?? 360,
+    height: embedded.height ?? embedded.naturalHeight ?? 360 } : undefined;
 }
 
 // Business inputs stay separate from graph inputs: a batch's shared model and
@@ -418,19 +423,16 @@ export function createFusionEditor(items: CanvasImage[], sourceId: string, id: s
     nodeOnly: true, editorSourceId: isMultiInputWorkflow(fusion) ? undefined : source.id, fusion: {...fusion, position: {x,y}}};
 }
 
-// Refill the existing editor with a separate media instance. Results, selection
-// and layout membership continue to refer to the same editor ID.
+// Refilling a node's image slot keeps the image embedded in that node.
 export function restoreWorkflowMain(items: CanvasImage[], editorId: string,
   input: Pick<CanvasImage, 'name' | 'url' | 'width' | 'height' | 'naturalWidth' | 'naturalHeight' | 'generatedFile'>, imageId: string): CanvasImage[] {
   const target = items.find(item => item.id === editorId && item.nodeOnly && item.fusion && !isMultiInputWorkflow(item.fusion));
   if (!target?.fusion) return items;
   const position = fusionPosition(target);
-  const main: CanvasImage = { id: imageId, name: input.name, url: input.url, width: input.width, height: input.height,
-    naturalWidth: input.naturalWidth, naturalHeight: input.naturalHeight, generatedFile: input.generatedFile,
-    x: position.x - input.width - FUSION_GAP,
-    y: position.y + (workflowHeight(target.fusion) - input.height) / 2 };
-  return [...items.map(item => item.id === target.id ? { ...item, editorSourceId: imageId,
-    fusion: item.fusion?.kind === 'flat' ? item.fusion : { ...item.fusion!, position, drawingGuide: undefined } } : item), main];
+  const mainImage: FusionReference = { id: imageId, name: input.name, url: input.url, width: input.width, height: input.height,
+    naturalWidth: input.naturalWidth, naturalHeight: input.naturalHeight, thumbnailOnly: true };
+  return items.map(item => item.id === target.id ? { ...item, editorSourceId: undefined,
+    fusion: { ...item.fusion!, mainImage, position, drawingGuide: undefined } } : item);
 }
 
 export function createMergeEditor(items: CanvasImage[], selected: string[], id: string, batchFlat = false): CanvasImage | null {

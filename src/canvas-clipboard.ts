@@ -1,4 +1,4 @@
-import { batchMainImages, isMultiInputWorkflow, isReferenceOnlyFusion, workflowHeight, workflowWidth, fusionPosition, fusionReferences, type CanvasImage } from './canvas';
+import { batchMainImages, isMultiInputWorkflow, isReferenceOnlyFusion, workflowHeight, workflowWidth, fusionPosition, fusionReferences, type CanvasImage, type FusionReference } from './canvas';
 import { createCopyFilenameAllocator, type CopyFilenameSource } from './canvas-copy-filename';
 
 type CopyOptions = { preserveSelectedInputs?: boolean; existing?: ReadonlyArray<CopyFilenameSource> };
@@ -6,9 +6,8 @@ type CopyOptions = { preserveSelectedInputs?: boolean; existing?: ReadonlyArray<
 // Snapshot visible vertices independently, including legacy image/editor pairs.
 // Relationships in this snapshot use snapshot IDs (editor IDs end in :fusion).
 // Keep only edges whose two endpoints are copied; never attach to the originals.
-// Multi-input editor copies start with empty primary inputs, retaining their prompt/settings.
-// Batch shared reference images remain separate from those primary inputs.
-// Fusion references stay embedded; only connections within the copied selection survive.
+// Node-owned thumbnails survive copies. Canvas input connections survive only
+// when their endpoints are copied together under the existing selection rules.
 export function copyCanvasSelection(items: CanvasImage[], selected: string[], options?: CopyOptions): CanvasImage[] {
   const ids = new Set(selected);
   const imageIds = new Set(items.filter(item => !item.nodeOnly && !item.generation && ids.has(item.id)).map(item => item.id));
@@ -38,14 +37,18 @@ export function copyCanvasSelection(items: CanvasImage[], selected: string[], op
           customRatioInput: item.fusion.customRatioInput ? { ...item.fusion.customRatioInput } : undefined,
           batchFlat: item.fusion.batchFlat, flatRegion: item.fusion.flatRegion, flatFace: item.fusion.flatFace, grid: item.fusion.grid,
           count: item.fusion.count, smartExpand: item.fusion.smartExpand,
-          drawingGuide: sourceId && imageIds.has(sourceId) ? item.fusion.drawingGuide : undefined,
-          mainImages: item.fusion.kind === 'batch' ? options?.preserveSelectedInputs
-            ? batchMainImages(item.fusion).filter(reference => imageIds.has(reference.sourceImageId ?? reference.id)).map(reference => ({ ...reference })) : [] : undefined,
+          mainImage: item.fusion.mainImage ? { ...item.fusion.mainImage, id: crypto.randomUUID(), sourceImageId: undefined, thumbnailOnly: true } : undefined,
+          drawingGuide: item.fusion.mainImage || sourceId && imageIds.has(sourceId) ? item.fusion.drawingGuide : undefined,
+          mainImages: item.fusion.kind === 'batch' ? batchMainImages(item.fusion)
+            .filter(reference => reference.thumbnailOnly || options?.preserveSelectedInputs && imageIds.has(reference.sourceImageId ?? reference.id))
+            .map(reference => ({ ...reference, id: reference.thumbnailOnly ? crypto.randomUUID() : reference.id })) : undefined,
           references: isMultiInputWorkflow(item.fusion) && !isReferenceOnlyFusion(item.fusion) && item.fusion.kind !== 'batch' && item.fusion.kind !== 'gridSplit' && item.fusion.kind !== 'quick'
-            ? options?.preserveSelectedInputs ? fusionReferences(item.fusion).filter(reference => imageIds.has(reference.sourceImageId ?? reference.id)).map(reference => ({ ...reference })) : []
+            ? fusionReferences(item.fusion).filter(reference => reference.thumbnailOnly || options?.preserveSelectedInputs && imageIds.has(reference.sourceImageId ?? reference.id))
+              .map(reference => ({ ...reference, id: reference.thumbnailOnly ? crypto.randomUUID() : reference.id }))
             : fusionReferences(item.fusion).map(reference => ({ ...reference,
             id: reference.sourceImageId && imageIds.has(reference.sourceImageId) ? reference.id : crypto.randomUUID(),
-            sourceImageId: reference.sourceImageId && imageIds.has(reference.sourceImageId) ? reference.sourceImageId : undefined })),
+            sourceImageId: reference.sourceImageId && imageIds.has(reference.sourceImageId) ? reference.sourceImageId : undefined,
+            thumbnailOnly: reference.sourceImageId && imageIds.has(reference.sourceImageId) ? reference.thumbnailOnly : true })),
           directedPoints: item.fusion.directedPoints?.map(point => ({ ...point, reference: { ...point.reference,
             id: point.reference.sourceImageId && imageIds.has(point.reference.sourceImageId) ? point.reference.id : crypto.randomUUID(),
             sourceImageId: point.reference.sourceImageId && imageIds.has(point.reference.sourceImageId) ? point.reference.sourceImageId : undefined } })),
@@ -79,16 +82,20 @@ export function pasteCanvasSelection(items: CanvasImage[], dx: number, dy: numbe
       generatedByEditorId: item.sourceImageId == null ? remapEditor(item.generatedByEditorId) : undefined,
       fusion: item.fusion ? {
         ...item.fusion, position, positionPinned: undefined, reference: undefined,
-        mainImages: item.fusion.kind === 'batch' ? options?.preserveSelectedInputs
-          ? batchMainImages(item.fusion).flatMap(reference => {
+        mainImage: item.fusion.mainImage ? { ...item.fusion.mainImage, id: crypto.randomUUID(), sourceImageId: undefined, thumbnailOnly: true } : undefined,
+        mainImages: item.fusion.kind === 'batch' ? batchMainImages(item.fusion).flatMap<FusionReference>(reference => {
+            if (reference.thumbnailOnly) return [{ ...reference, id: crypto.randomUUID(), sourceImageId: undefined }];
+            if (!options?.preserveSelectedInputs) return [];
             const originalId = reference.sourceImageId ?? reference.id;
             const sourceImageId = remapImage(originalId);
             return sourceImageId ? [{ ...reference, name: names.get(originalId) ?? reference.name, id: sourceImageId, sourceImageId }] : [];
-          }) : [] : undefined,
-        references: isMultiInputWorkflow(item.fusion) && !isReferenceOnlyFusion(item.fusion) && item.fusion.kind !== 'batch' && item.fusion.kind !== 'gridSplit' && item.fusion.kind !== 'quick' && !options?.preserveSelectedInputs ? [] : fusionReferences(item.fusion).map(reference => {
+          }) : undefined,
+        references: fusionReferences(item.fusion).filter(reference => reference.thumbnailOnly || !isMultiInputWorkflow(item.fusion)
+          || isReferenceOnlyFusion(item.fusion) || item.fusion!.kind === 'batch' || item.fusion!.kind === 'gridSplit' || item.fusion!.kind === 'quick' || options?.preserveSelectedInputs).map(reference => {
           const originalId = reference.sourceImageId ?? (isMultiInputWorkflow(item.fusion) && !isReferenceOnlyFusion(item.fusion) ? reference.id : undefined);
           const sourceImageId = remapImage(originalId);
-          return { ...reference, name: originalId ? names.get(originalId) ?? reference.name : reference.name, id: sourceImageId ?? crypto.randomUUID(), sourceImageId };
+          return { ...reference, name: originalId ? names.get(originalId) ?? reference.name : reference.name, id: sourceImageId ?? crypto.randomUUID(), sourceImageId,
+            thumbnailOnly: sourceImageId ? reference.thumbnailOnly : true };
         }),
         directedPoints: item.fusion.directedPoints?.map(point => ({ ...point, id: crypto.randomUUID(), reference: { ...point.reference,
           id: crypto.randomUUID(), sourceImageId: remapImage(point.reference.sourceImageId),

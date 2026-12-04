@@ -27,6 +27,7 @@ import { CutoutEditor } from './CutoutEditor';
 import { FullImageViewer } from './FullImageViewer';
 import { FullVideoViewer } from './FullVideoViewer';
 import { materializeVideoReferences } from '../video-flow-reference-media';
+import { createNodeImageReference } from '../flow-reference-media';
 import { sizeFlowReferenceImage } from '../flow-reference-media';
 import { ProgressiveImage } from './ProgressiveImage';
 import { ReactFlowCanvas } from './ReactFlowCanvas';
@@ -1011,6 +1012,15 @@ export function VideoWorkspace({ locale, active, onBack }: Props) {
   }
   function attachWorkflowMedia(node: VideoWorkflow, field: VideoWorkflowUpload['field'], media: Omit<VideoCanvasMedia, 'x' | 'y'>, reference: VideoReference) {
     const previous = current.current;
+    if (reference.kind === 'image') {
+      const embedded: VideoReference = { ...createNodeImageReference(media), kind: 'image' };
+      const updated: VideoWorkflow = field === 'main' ? { ...node, main: embedded }
+        : field === 'endFrame' ? { ...node, endFrame: embedded }
+        : { ...node, references: [...node.references, embedded] };
+      commit({ ...previous, workflows: previous.workflows.map(item => item.id === node.id ? updated : item) });
+      setWorkflowUpload(null);
+      return;
+    }
     const { images, source } = placeWorkflowMedia(videoWorkflowBox(node), media);
     const bound = { ...reference, sourceImageId: source.id };
     const updated: VideoWorkflow = field === 'main' ? { ...node, main: { ...bound, id: source.id } }
@@ -1048,23 +1058,11 @@ export function VideoWorkspace({ locale, active, onBack }: Props) {
     });
     if (unique.length > remaining) { notify(referenceImageUploadLimitMessage(remaining), 'error'); return; }
     if (!unique.length) { setWorkflowUpload(null); return; }
-    let staged = previous;
-    let updated = node;
-    for (const uploadedImage of unique) {
-      const image = sizeVideoCanvasMedia(uploadedImage);
-      const { images, source } = placeWorkflowMedia(materialWorkflowBox(node), image, staged);
-      const reference: VideoReference = { id: crypto.randomUUID(), sourceImageId: source.id, name: image.name, url: image.url, kind: 'image' };
-      updated = target.field === 'back' ? { ...updated, back: reference } : { ...updated, references: [...updated.references, reference] };
-      staged = { ...staged, images };
-    }
-    // Place the entire batch before committing, so inputs avoid each other and undo together.
-    commitFlowAddition(previous, { ...staged, materialWorkflows: (previous.materialWorkflows ?? []).map(item => item.id === node.id ? updated : item) });
+    const references: VideoReference[] = unique.map(image => ({ ...createNodeImageReference(sizeVideoCanvasMedia(image)), kind: 'image' }));
+    const updated = target.field === 'back' ? { ...node, back: references[0] }
+      : { ...node, references: [...node.references, ...references] };
+    commit({ ...previous, materialWorkflows: (previous.materialWorkflows ?? []).map(item => item.id === node.id ? updated : item) });
     setWorkflowUpload(null);
-    if (canvas.current) {
-      const sourceIds = new Set(materialWorkflowSourceIds(updated));
-      const nextNode = current.current.materialWorkflows?.find(item => item.id === node.id) ?? updated;
-      animateView(fitImages([...current.current.images.filter(item => sourceIds.has(item.id)), materialWorkflowBox(nextNode)], canvas.current.clientWidth, canvas.current.clientHeight));
-    }
   }
   function applyVideoWorkflowImages(uploaded: Omit<CanvasImage, 'x' | 'y'>[], expectedTarget: WorkflowUpload) {
     const target = workflowUploadRef.current;
@@ -1074,7 +1072,7 @@ export function VideoWorkspace({ locale, active, onBack }: Props) {
     const node = previous.workflows.find(item => item.id === target.id);
     if (!node || node.mode !== 'references') { setWorkflowUpload(null); return; }
     const remaining = Math.max(0, videoReferenceLimits.image - videoWorkflowReferences(node).filter(reference => reference.kind === 'image').length);
-    // Deduplicate this confirmation only; earlier selections retain independent canvas instances.
+    // Deduplicate this confirmation only; earlier node thumbnails stay independent.
     const urls = new Set<string>();
     const unique = uploaded.filter(image => {
       if (urls.has(image.url)) return false;
@@ -1083,23 +1081,10 @@ export function VideoWorkspace({ locale, active, onBack }: Props) {
     });
     if (unique.length > remaining) { notify(referenceImageUploadLimitMessage(remaining), 'error'); return; }
     if (!unique.length) { setWorkflowUpload(null); return; }
-    let staged = previous;
-    let updated = node;
-    for (const uploadedImage of unique) {
-      const image = sizeVideoCanvasMedia(uploadedImage);
-      const { images, source } = placeWorkflowMedia(videoWorkflowBox(node), image, staged);
-      const reference: VideoReference = { id: crypto.randomUUID(), sourceImageId: source.id, name: image.name, url: image.url, kind: 'image' };
-      updated = { ...updated, references: [...updated.references, reference] };
-      staged = { ...staged, images };
-    }
-    // Create and bind the entire selection in one undoable change.
-    commitFlowAddition(previous, { ...staged, workflows: previous.workflows.map(item => item.id === node.id ? updated : item) });
+    const references: VideoReference[] = unique.map(image => ({ ...createNodeImageReference(sizeVideoCanvasMedia(image)), kind: 'image' }));
+    const updated = { ...node, references: [...node.references, ...references] };
+    commit({ ...previous, workflows: previous.workflows.map(item => item.id === node.id ? updated : item) });
     setWorkflowUpload(null);
-    if (canvas.current) {
-      const sourceIds = new Set(videoWorkflowSourceIds(updated));
-      const nextNode = current.current.workflows.find(item => item.id === node.id) ?? updated;
-      animateView(fitImages([...current.current.images.filter(item => sourceIds.has(item.id)), videoWorkflowBox(nextNode)], canvas.current.clientWidth, canvas.current.clientHeight));
-    }
   }
   function applyWorkflowImage(uploaded: Omit<CanvasImage, 'x' | 'y'>, expectedTarget: WorkflowUpload) {
     const target = workflowUploadRef.current;
