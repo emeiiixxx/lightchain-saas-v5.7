@@ -7,7 +7,7 @@ import type { CanvasRasterCache } from './canvas-raster-cache';
 
 type Camera = { x: number; y: number; zoom: number };
 type Viewport = { width: number; height: number };
-export type CanvasPalette = { background: string; surface: string; text: string; filenameText: string; filenameIcon: HTMLImageElement | null; quickGenerationIcon?: HTMLImageElement | null; foregroundFilenameIds: ReadonlySet<string>; track: string; progress: string; loadingLabel: string; badgeBackground: string; badgeText: string; coverId?: string; coverLabel: string; vectorLabel: string; fontFamily: string };
+export type CanvasPalette = { background: string; surface: string; quickGenerationSurface: string; text: string; filenameText: string; filenameIcon: HTMLImageElement | null; quickGenerationIcon?: HTMLImageElement | null; foregroundFilenameIds: ReadonlySet<string>; track: string; progress: string; loadingLabel: string; badgeBackground: string; badgeText: string; coverId?: string; coverLabel: string; vectorLabel: string; fontFamily: string };
 
 // Figma 31:17639: 16px image icon, 4px gap, 12/16 text and an 8px
 // image gap stay in screen pixels; only the row width follows the image zoom.
@@ -99,7 +99,7 @@ export function paintCanvasImage(ctx: CanvasRenderingContext2D, img: CanvasImage
     ctx.translate(img.x + img.width / 2, img.y + img.height / 2);
     ctx.rotate((img.rotation ?? 0) * Math.PI / 180);
     ctx.globalAlpha = (img.opacity ?? 100) / 100;
-    ctx.fillStyle = palette.surface;
+    ctx.fillStyle = palette.quickGenerationSurface;
     ctx.fillRect(-img.width / 2, -img.height / 2, img.width, img.height);
     const scale = Math.min(img.width, img.height) / 1024;
     ctx.scale(scale, scale);

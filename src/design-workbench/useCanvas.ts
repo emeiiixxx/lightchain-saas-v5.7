@@ -964,6 +964,7 @@ export function useCanvas(notify: Notify, theme: 'dark' | 'light', locale = 'zh-
       return {
       background: style.getPropertyValue('--background-canvas').trim(),
       surface: style.getPropertyValue('--background-default').trim(),
+      quickGenerationSurface: style.getPropertyValue('--surface-secondary').trim(),
       text: style.getPropertyValue('--text-secondary').trim(),
       filenameText: style.getPropertyValue('--text-tertiary').trim(),
       filenameIcon,
