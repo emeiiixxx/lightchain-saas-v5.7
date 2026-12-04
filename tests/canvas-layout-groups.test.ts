@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { arrangeImages, canvasNodes, createFusionEditor, deleteCanvasSelection, restoreWorkflowMain, workflowSources, type CanvasImage } from '../src/canvas.ts';
+import { arrangeImages, canvasNodes, createFusionEditor, deleteCanvasSelection, restoreWorkflowMain, workflowMainSource, workflowSources, type CanvasImage } from '../src/canvas.ts';
 import { centerAddedFusionBranches } from '../src/fusion-local-centering.ts';
 import { canvasLayoutGroups, withCanvasLayoutGroups } from '../src/canvas-layout-groups.ts';
 import { withCanvasOriginOrder } from '../src/canvas-origin-order.ts';
@@ -267,7 +267,10 @@ test('refilling a source-less editor preserves its identity, original group orde
   const restored = filled.find(item => item.id === 'main')!;
   const state = canvasLayoutGroups(filled);
   assert.equal(restored.nodeOnly, true);
-  assert.deepEqual(workflowSources(filled, restored).map(item => item.id), ['replacement']);
+  assert.deepEqual(workflowSources(filled, restored), []);
+  assert.equal(filled.some(item => item.id === 'replacement'), false);
+  assert.equal(workflowMainSource(filled, restored)?.url, 'replacement');
+  assert.equal(restored.fusion?.mainImage?.thumbnailOnly, true);
   assert.equal(filled.find(item => item.id === 'result')!.generatedByEditorId, 'main');
   assert.equal(state.owners['main:fusion'], original.owners['main:fusion']);
   assert.equal(state.owners.result, original.owners.result);
