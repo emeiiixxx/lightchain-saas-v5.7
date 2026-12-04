@@ -76,7 +76,7 @@ export function BatchEditNode({ image, locale, onChange, onMainImages, onReferen
 
   const promptPaste = usePromptClipboardPaste({ locale, value: settings.prompt, maxLength: 2000,
     referenceLimit: MAX_FUSION_REFERENCES, referenceCount: references.length,
-    onApply: (prompt, images) => { onChange({ prompt, references: applyPromptReferences<FusionReference>(references, images, 'append', { keepFirst: false, canvasFirst: false }), reference: undefined }); setError(false); } });
+    onApply: (prompt, images) => { onChange({ prompt, references: applyPromptReferences<FusionReference>(references, images, 'append'), reference: undefined }); setError(false); } });
   return <section ref={root} className="fusion-node batch-edit-node" data-overlay data-node-id={references.length ? '696:6657' : '696:7197'} data-source-image={image.id} aria-label={t.title}>
     <header className="batch-edit-header">
       <div className="fusion-tip batch-edit-tip"><img src={assets.batchTip} alt="" width={20} height={20} /><span>{t.tip}</span></div>
@@ -105,7 +105,7 @@ export function BatchEditNode({ image, locale, onChange, onMainImages, onReferen
         </div>
         <div className={`fusion-textarea batch-edit-prompt${error ? ' has-error' : ''}`}>
           <textarea onPaste={promptPaste.onPaste} ref={prompt} id={promptId} aria-label={t.prompt} value={settings.prompt} placeholder={t.placeholder} required maxLength={2000} aria-invalid={error} aria-describedby={error ? `${promptId}-error` : undefined} onChange={event => updatePrompt(event.target.value)} />
-          <div className="fusion-textarea-footer"><div className="fusion-prompt-actions"><PromptTools referenceImages={references} onPaste={promptPaste.onPaste} value={settings.prompt} onChange={updatePrompt} labels={t} referenceLimit={MAX_FUSION_REFERENCES} referenceSlotsUsed={references.length} replaceReferenceSlotsUsed={0} onApplyPrompt={(prompt,images,mode)=>{onChange({prompt,references:applyPromptReferences<FusionReference>(references,images,mode,{keepFirst:false,canvasFirst:false}),reference:undefined});setError(false);}} /></div><span className="fusion-counter" aria-label={t.count}>{settings.prompt.length}/2000</span><Button variant="secondary" className="fusion-clear" onClick={() => updatePrompt('')}>{t.clear}</Button></div>
+          <div className="fusion-textarea-footer"><div className="fusion-prompt-actions"><PromptTools referenceImages={references} onPaste={promptPaste.onPaste} value={settings.prompt} onChange={updatePrompt} labels={t} referenceLimit={MAX_FUSION_REFERENCES} referenceSlotsUsed={references.length} onApplyPrompt={(prompt,images,mode)=>{onChange({prompt,references:applyPromptReferences<FusionReference>(references,images,mode),reference:undefined});setError(false);}} /></div><span className="fusion-counter" aria-label={t.count}>{settings.prompt.length}/2000</span><Button variant="secondary" className="fusion-clear" onClick={() => updatePrompt('')}>{t.clear}</Button></div>
           {error && <p className="sr-only" id={`${promptId}-error`} role="alert">{t.required}</p>}
         </div>
         <footer className="batch-edit-settings">

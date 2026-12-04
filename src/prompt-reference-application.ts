@@ -5,15 +5,14 @@ export function copyPromptReferences(images: readonly PromptReferenceImage[]): P
   return images.map(image => ({ ...image, id: crypto.randomUUID() }));
 }
 
-// Retain complete objects so canvas bindings, IDs and drawing guides survive.
-// A separate main-image slot is preserved by its owner, outside this list.
+// Text-only prompts and append keep existing bindings intact.
+// A prompt with references replaces the whole reference list in replace mode.
+// Flow scene normalization creates canvas images and links for incoming references.
 export function applyPromptReferences<T extends { id: string }>(
   existing: readonly T[], incoming: readonly T[], mode: 'replace' | 'append',
-  { keepFirst = true, canvasFirst = false } = {},
 ): T[] {
-  const retained = mode === 'append' ? existing : keepFirst ? existing.slice(0, 1) : [];
-  return [...retained, ...incoming.map((image, index) => ({
-    ...image, sourceImageId: undefined,
-    thumbnailOnly: !(canvasFirst && !retained.length && index === 0),
+  const retained = mode === 'append' || incoming.length === 0 ? existing : [];
+  return [...retained, ...incoming.map(image => ({
+    ...image, sourceImageId: undefined, thumbnailOnly: false,
   }))];
 }

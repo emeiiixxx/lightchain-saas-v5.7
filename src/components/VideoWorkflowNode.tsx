@@ -112,7 +112,7 @@ export function VideoWorkflowNode({ node, locale, onChange, onMain, onReference,
       onChange({ prompt, main: nextImages[0], endFrame: nextImages[1] });
     } else {
       // Keep every existing reference (including videos) in order when appending.
-      const next = mode === 'append'
+      const next = mode === 'append' || images.length === 0
         ? [...references, ...nextImages.slice(promptImages.length)]
         : [...nextImages, ...references.filter(reference => reference.kind === 'video')];
       const main = nextImages.find(reference => reference.id === node.main?.id);
@@ -198,7 +198,7 @@ export function VideoWorkflowNode({ node, locale, onChange, onMain, onReference,
         <div className="fusion-textarea">
           <textarea onPaste={promptPaste.onPaste} id={promptId} value={node.prompt} placeholder={t.placeholder} required maxLength={promptLimit} onChange={event => updatePrompt(event.target.value)} />
           <div className="fusion-textarea-footer">
-            <div className="fusion-prompt-actions"><PromptTools referenceImages={promptImages} onPaste={promptPaste.onPaste} value={node.prompt} onChange={updatePrompt} labels={t} maxLength={promptLimit} referenceLimit={frames ? 2 : videoReferenceLimits.image} referenceSlotsUsed={promptImages.length} replaceReferenceSlotsUsed={Math.min(1,promptImages.length)} onApplyPrompt={applyPrompt} expandedHeaderAction={expansionControl} inlineIcons={{ expand: <NodeIcon src={assets.promptExpand} />, save: <NodeIcon src={assets.promptSave} />, library: <NodeIcon src={assets.promptLibrary} /> }} /></div>
+            <div className="fusion-prompt-actions"><PromptTools referenceImages={promptImages} onPaste={promptPaste.onPaste} value={node.prompt} onChange={updatePrompt} labels={t} maxLength={promptLimit} referenceLimit={frames ? 2 : videoReferenceLimits.image} referenceSlotsUsed={promptImages.length} onApplyPrompt={applyPrompt} expandedHeaderAction={expansionControl} inlineIcons={{ expand: <NodeIcon src={assets.promptExpand} />, save: <NodeIcon src={assets.promptSave} />, library: <NodeIcon src={assets.promptLibrary} /> }} /></div>
             <div className="video-prompt-assist">
               <span className="fusion-counter" aria-label={t.count}>{node.prompt.length}/{promptLimit}</span>
             </div>

@@ -59,7 +59,7 @@ export function QuickEditComposer({ board, image, phase, onClose, onSubmit, uplo
   const referenceLimitMessage = quickGenerate ? t('最多添加9张参考图片') : printApply ? t('最多添加1张印花图片') : tryOn ? t('最多添加1张模特图片') : t('最多添加4张参考图片');
   const promptPaste = usePromptClipboardPaste({ locale, value, referenceLimit, referenceCount: references.length, onNotify,
     onApply: (next, images) => onDraftChange(previous => ({ ...previous, value: next,
-      references: applyPromptReferences(extraReferences(previous.references), images, 'append', { keepFirst: false, canvasFirst: false }) })),
+      references: applyPromptReferences(extraReferences(previous.references), images, 'append') })),
   });
   const toolTitle = seamlessPattern ? t('文生四方连续') : quickGenerate ? t('快捷生图') : localEdit ? t(tool) : t('快捷编辑');
   const panelTitle = localEdit && tool === '局部修改' ? t('局部编辑') : toolTitle;
@@ -310,7 +310,7 @@ export function QuickEditComposer({ board, image, phase, onClose, onSubmit, uplo
       const available = mode === 'append' ? Math.max(0, referenceLimit - references.length) : referenceLimit;
       if (!available && eligibleReferences.length) { onNotify(referenceLimitMessage, 'error'); return; }
       selectReferences(eligibleReferences, appliedReferences => {
-        onDraftChange(previous => ({ ...previous, value: mode === 'replace' ? content : previous.value ? `${previous.value}${previous.value.endsWith('\n') ? '' : '\n'}${content}` : content, references: applyPromptReferences(extraReferences(previous.references), appliedReferences, mode, { keepFirst: false, canvasFirst: false }) }));
+        onDraftChange(previous => ({ ...previous, value: mode === 'replace' ? content : previous.value ? `${previous.value}${previous.value.endsWith('\n') ? '' : '\n'}${content}` : content, references: applyPromptReferences(extraReferences(previous.references), appliedReferences, mode) }));
         setError('');
         focusInputAfterApply.current = true;
         setPromptLibraryOpen(false);

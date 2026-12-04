@@ -1084,7 +1084,7 @@ export default function App() {
     }
     const references = incoming.map(item => source === 'upload' ? createNodeImageReference(item)
       : { id: item.id, sourceImageId: item.id, name: item.name, url: item.url, width: item.width, height: item.height });
-    // Keep uploads in the node. Existing canvas picks keep their original binding.
+    // Normalization places uploads on the canvas; existing picks reuse their binding.
     updateFusion(target, owner.fusion.kind === 'batch'
       ? { mainImages: [...existing, ...references] }
       : { references: [...existing, ...references], reference: undefined }, true);
@@ -1121,7 +1121,7 @@ export default function App() {
     const incoming = additions.map(item => {
       if (source === 'upload') return createNodeImageReference(item);
       const linked = current.some(image => !image.nodeOnly && image.id === item.id && image.url === item.url);
-      return { ...item, sourceImageId: linked ? item.id : undefined, thumbnailOnly: !linked };
+      return { ...item, sourceImageId: linked ? item.id : undefined, thumbnailOnly: false };
     });
     const references = [...new Map([...existing, ...incoming].map(item => [merge ? item.id : item.url, item])).values()];
     if (references.length > workflowReferenceLimit(owner.fusion)) { announce(referenceLimitMessage(target)); return; }

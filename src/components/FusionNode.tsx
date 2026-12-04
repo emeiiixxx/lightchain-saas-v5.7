@@ -100,11 +100,8 @@ export function FusionNode({ image, locale, onChange, onAddMain, onReference, on
   }, []);
   useEffect(() => { if (image.nodeOnly) setError(false); }, [image.nodeOnly]);
   function updatePrompt(value: string) { onChange({ prompt: value.slice(0, 2000) }); setError(false); }
-  const retainedOnReplace = referenceOnly || merge ? references.slice(0, 1) : [];
   function applyPrompt(prompt: string, images: PromptReferenceImage[], mode: 'replace' | 'append') {
-    onChange({ prompt, references: applyPromptReferences<FusionReference>(references, images, mode, {
-      keepFirst: referenceOnly || merge, canvasFirst: false,
-    }), reference: undefined });
+    onChange({ prompt, references: applyPromptReferences<FusionReference>(references, images, mode), reference: undefined });
     setError(false);
   }
   const promptPaste = usePromptClipboardPaste({ locale, value: settings.prompt, maxLength: 2000,
@@ -153,7 +150,7 @@ export function FusionNode({ image, locale, onChange, onAddMain, onReference, on
       </div>
       <div className="fusion-field"><label className="fusion-label" htmlFor={promptId}>{t.prompt}<span className="fusion-required">*</span></label><div className={`fusion-textarea${error ? ' has-error' : ''}`}>
         <textarea onPaste={promptPaste.onPaste} ref={prompt} id={promptId} value={settings.prompt} placeholder={t.placeholder} required maxLength={2000} aria-invalid={error} aria-describedby={error ? `${promptId}-error` : undefined} onChange={e => updatePrompt(e.target.value)} />
-        <div className="fusion-textarea-footer"><div className="fusion-prompt-actions"><PromptTools referenceImages={references} onPaste={promptPaste.onPaste} key={image.nodeOnly ? 'empty' : 'main'} value={settings.prompt} onChange={updatePrompt} labels={t} referenceLimit={referenceLimit} referenceSlotsUsed={references.length} replaceReferenceSlotsUsed={retainedOnReplace.length} onApplyPrompt={applyPrompt} /></div><span className="fusion-counter" aria-label={t.count}>{settings.prompt.length}/2000</span><Button variant="secondary" className="fusion-clear" onClick={() => updatePrompt('')}>{t.clear}</Button></div>
+        <div className="fusion-textarea-footer"><div className="fusion-prompt-actions"><PromptTools referenceImages={references} onPaste={promptPaste.onPaste} key={image.nodeOnly ? 'empty' : 'main'} value={settings.prompt} onChange={updatePrompt} labels={t} referenceLimit={referenceLimit} referenceSlotsUsed={references.length} onApplyPrompt={applyPrompt} /></div><span className="fusion-counter" aria-label={t.count}>{settings.prompt.length}/2000</span><Button variant="secondary" className="fusion-clear" onClick={() => updatePrompt('')}>{t.clear}</Button></div>
       </div>{error && <p className={merge || referenceOnly ? 'sr-only' : 'fusion-error'} id={`${promptId}-error`} role="alert">{t.required}</p>}</div>
       <div className="fusion-field"><span className="fusion-label">{t.settings}</span><div className="fusion-settings">{referenceOnly
         ? <FusionRatioSelect locale={locale} value={settings.ratio} custom={settings.ratioMode === 'custom'} savedInput={settings.customRatioInput} onChange={onChange} />

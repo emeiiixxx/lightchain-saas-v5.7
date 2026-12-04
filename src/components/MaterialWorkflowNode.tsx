@@ -162,7 +162,6 @@ export function MaterialWorkflowNode({ node, locale, onChange, onReference, onPr
     </div>;
   }
   const gridLabel = single ? t.crop : t.storyboard;
-  const keepFirstOnReplace = node.kind !== 'quick';
 
   const promptPaste = usePromptClipboardPaste({ locale, value: node.prompt, maxLength: promptLimit,
     referenceLimit: materialReferenceLimit(node.kind), referenceCount: references.length,
@@ -215,7 +214,7 @@ export function MaterialWorkflowNode({ node, locale, onChange, onReference, onPr
           <textarea onPaste={promptPaste.onPaste} id={`${id}-prompt`} className="nodrag nopan" value={node.prompt} placeholder={t.placeholder} required maxLength={promptLimit}
             onChange={event => updatePrompt(event.target.value)} />
           <div className="fusion-textarea-footer">
-            <div className="fusion-prompt-actions nodrag nopan"><PromptTools referenceImages={references} onPaste={promptPaste.onPaste} value={node.prompt} onChange={updatePrompt} labels={t} maxLength={promptLimit} referenceLimit={materialReferenceLimit(node.kind)} referenceSlotsUsed={references.length} replaceReferenceSlotsUsed={keepFirstOnReplace ? Math.min(1,references.length) : 0} onApplyPrompt={(prompt,images,mode)=>onChange({prompt,references:applyPromptReferences<VideoReference>(references,images.map(image=>({...image,kind:"image" as const})),mode,{keepFirst:keepFirstOnReplace})})}
+            <div className="fusion-prompt-actions nodrag nopan"><PromptTools referenceImages={references} onPaste={promptPaste.onPaste} value={node.prompt} onChange={updatePrompt} labels={t} maxLength={promptLimit} referenceLimit={materialReferenceLimit(node.kind)} referenceSlotsUsed={references.length} onApplyPrompt={(prompt,images,mode)=>onChange({prompt,references:applyPromptReferences<VideoReference>(references,images.map(image=>({...image,kind:"image" as const})),mode)})}
               inlineIcons={{ expand: <NodeIcon src={assets.promptExpand} />, save: <NodeIcon src={assets.promptSave} />, library: <NodeIcon src={assets.promptLibrary} /> }} /></div>
             <span className="fusion-counter" aria-label={t.count}>{node.prompt.length}/{promptLimit}</span>
           </div>

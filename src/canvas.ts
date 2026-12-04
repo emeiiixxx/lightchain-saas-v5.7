@@ -148,8 +148,7 @@ export function workflowMainSource(items: CanvasImage[], editor: CanvasImage): C
     height: embedded.height ?? embedded.naturalHeight ?? 360 } : undefined;
 }
 
-// Business inputs stay separate from graph inputs: a batch's shared model and
-// a directed point are connected references, never replacements for its main.
+// All bound image inputs contribute edges, including directed fusion references.
 export function workflowSources(items: CanvasImage[], editor: CanvasImage): CanvasImage[] {
   if (!editor.fusion) return [];
   const images = new Map(items.filter(item => !item.nodeOnly).map(item => [item.id, item]));
@@ -430,14 +429,14 @@ export function createFusionEditor(items: CanvasImage[], sourceId: string, id: s
     nodeOnly: true, editorSourceId: isMultiInputWorkflow(fusion) ? undefined : source.id, fusion: {...fusion, position: {x,y}}};
 }
 
-// Refilling a node's image slot keeps the image embedded in that node.
+// Scene normalization places a refilled source image on the canvas and links it.
 export function restoreWorkflowMain(items: CanvasImage[], editorId: string,
   input: Pick<CanvasImage, 'name' | 'url' | 'width' | 'height' | 'naturalWidth' | 'naturalHeight' | 'generatedFile'>, imageId: string): CanvasImage[] {
   const target = items.find(item => item.id === editorId && item.nodeOnly && item.fusion && !isMultiInputWorkflow(item.fusion));
   if (!target?.fusion) return items;
   const position = fusionPosition(target);
   const mainImage: FusionReference = { id: imageId, name: input.name, url: input.url, width: input.width, height: input.height,
-    naturalWidth: input.naturalWidth, naturalHeight: input.naturalHeight, thumbnailOnly: true };
+    naturalWidth: input.naturalWidth, naturalHeight: input.naturalHeight, thumbnailOnly: false };
   return items.map(item => item.id === target.id ? { ...item, editorSourceId: undefined,
     fusion: { ...item.fusion!, mainImage, position, drawingGuide: undefined } } : item);
 }
