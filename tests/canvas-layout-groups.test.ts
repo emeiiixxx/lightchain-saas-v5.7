@@ -4,6 +4,7 @@ import { arrangeImages, canvasNodes, createFusionEditor, deleteCanvasSelection, 
 import { centerAddedFusionBranches } from '../src/fusion-local-centering.ts';
 import { canvasLayoutGroups, withCanvasLayoutGroups } from '../src/canvas-layout-groups.ts';
 import { withCanvasOriginOrder } from '../src/canvas-origin-order.ts';
+import { materializeFusionReferences } from '../src/flow-reference-media.ts';
 
 const image = (id: string, extra: Partial<CanvasImage> = {}): CanvasImage => ({
   id, name: id, url: id, x: 0, y: 0, width: 100, height: 100, ...extra,
@@ -263,14 +264,15 @@ test('refilling a source-less editor preserves its identity, original group orde
   ]);
   const original = canvasLayoutGroups(before);
   const empty = snapshot(deleteCanvasSelection(before, ['main']), before);
-  const filled = snapshot(restoreWorkflowMain(empty, 'main', image('replacement'), 'replacement'), empty);
+  const filled = snapshot(materializeFusionReferences(restoreWorkflowMain(empty, 'main', image('replacement'), 'replacement')), empty);
   const restored = filled.find(item => item.id === 'main')!;
   const state = canvasLayoutGroups(filled);
   assert.equal(restored.nodeOnly, true);
-  assert.deepEqual(workflowSources(filled, restored), []);
-  assert.equal(filled.some(item => item.id === 'replacement'), false);
+  assert.deepEqual(workflowSources(filled, restored).map(item => item.url), ['replacement']);
+  assert.equal(filled.filter(item => !item.nodeOnly && item.url === 'replacement').length, 1);
+  assert.equal(restored.editorSourceId, restored.fusion?.mainImage?.sourceImageId);
   assert.equal(workflowMainSource(filled, restored)?.url, 'replacement');
-  assert.equal(restored.fusion?.mainImage?.thumbnailOnly, true);
+  assert.equal(restored.fusion?.mainImage?.thumbnailOnly, false);
   assert.equal(filled.find(item => item.id === 'result')!.generatedByEditorId, 'main');
   assert.equal(state.owners['main:fusion'], original.owners['main:fusion']);
   assert.equal(state.owners.result, original.owners.result);
