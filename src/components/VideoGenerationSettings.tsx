@@ -1,7 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import type { Locale } from '../i18n';
-import { clampVideoDuration, videoDurationLimit, videoGenerationConfig, type VideoWorkflow } from '../video-workflow';
+import { clampVideoDuration, videoDurationLimit, videoGenerationConfig, videoResolutionLabel, type VideoWorkflow } from '../video-workflow';
 import { usePresence } from '../usePresence';
 import { Slider } from './Slider';
 import { Icon } from './ui';
@@ -57,7 +57,7 @@ export function VideoGenerationSettings({ locale, value, onChange, autoIcon, che
   const summary = [
     includeModeInSummary && t[generationMode],
     showRatio && (value.ratio === 'auto' ? t.auto : value.ratio),
-    value.resolution === '480p' ? t.sample : value.resolution,
+    videoResolutionLabel(value.resolution, locale),
     duration,
   ].filter(Boolean).join(' ｜ ');
   const summaryIconUrl = summaryIcon ?? (value.ratio === 'auto' && autoIcon ? autoIcon : ratioIcon(value.ratio));
@@ -158,16 +158,17 @@ export function VideoGenerationSettings({ locale, value, onChange, autoIcon, che
           <span className="icon" aria-hidden="true" style={{ width: 16, height: 16, '--icon-url': `url("${assetBase}resolution-info.svg")` } as CSSProperties} />
         </button>}
       </div><ParameterSegments label={t.resolution} value={value.resolution} onChange={resolution => onChange({ resolution })}
-        options={config.resolutions.map(resolution => ({ value: resolution, label: resolution === '480p' ? t.sample : resolution }))} /></section>
-      <section className="video-duration-setting">
+        options={config.resolutions.map(resolution => ({ value: resolution, label: videoResolutionLabel(resolution, locale) }))} /></section>
+      <section className="video-duration-setting" data-node-id="577:51830">
         <div className="video-duration-heading"><h3>{t.duration}</h3>
           <output className="video-duration-value" htmlFor={`${id}-duration`}>{durationSeconds}{t.seconds}</output>
         </div>
         <div className="video-duration-range">
           <div className="video-duration-slider-row">
-            <span aria-hidden="true">5{t.seconds}</span>
-            <Slider id={`${id}-duration`} min={5} max={durationLimit} step={5} value={durationSeconds}
+            <span aria-hidden="true">1{t.seconds}</span>
+            <Slider id={`${id}-duration`} min={1} max={durationLimit} step={1} value={durationSeconds}
               aria-label={t.duration} aria-valuetext={`${durationSeconds}${t.seconds}`}
+              data-tooltip={`${durationSeconds}${t.seconds}`} data-tooltip-position="range" data-tooltip-suffix={t.seconds}
               onChange={event => onChange({ duration: `${event.currentTarget.value}s` })} />
             <span aria-hidden="true">{durationLimit}{t.seconds}</span>
           </div>

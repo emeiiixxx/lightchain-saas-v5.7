@@ -19,6 +19,7 @@ export type DemoOutput = {
   count: number;
   startIndex?: number;
   outputSize?: { width: number; height: number };
+  fixtureUrl?: string;
 };
 
 export function demoOutputSize(options: DemoOutput) {
@@ -42,8 +43,11 @@ export function agentDemoOutput(request: string): DemoOutput {
 }
 
 export async function prepareDemoResults(options?: DemoOutput) {
-  cached ??= loadResults().catch(error => { cached = undefined; throw error; });
-  const assets = await cached;
+  const fixtureUrl = options?.fixtureUrl;
+  if (!fixtureUrl) cached ??= loadResults().catch(error => { cached = undefined; throw error; });
+  const assets = fixtureUrl
+    ? [await prepareMainImage({ id: fixtureUrl, url: fixtureUrl, name: '文生四方连续' })]
+    : await cached!;
   if (!options) return assets;
   // Demo-only raster output: honor the requested shape without stretching a
   // square fixture on the canvas. Production uses the service's output file.

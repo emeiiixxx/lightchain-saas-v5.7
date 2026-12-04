@@ -19,7 +19,7 @@
 .lc-select-popup .lc-select-option:where(:not(:disabled, [aria-disabled='true'], [aria-checked='true'])):hover { background: var(--state-hover); color: var(--text-primary); }
 :is(.lc-select-popup, .lc-select-option-list):has(> [data-menu-hover-indicator]) > .lc-select-option:not([aria-checked='true']):hover { background: transparent; }
 .lc-select-popup .lc-select-option:where(:not(:disabled, [aria-disabled='true'])):focus-visible { outline: 2px solid var(--border-brand); outline-offset: -2px; }
-.lc-select-popup .lc-select-option[aria-checked='true'] { background: var(--state-hover); color: var(--text-brand); }
+.lc-select-popup .lc-select-option[aria-checked='true'] { background: var(--state-hover); color: var(--text-primary); }
 .canvas-context-menu .canvas-context-shortcut { margin-left: auto; color: var(--text-tertiary); font-size: 12px; }
 .canvas-context-menu .lc-select-option > .icon { flex: 0 0 auto; }
 .canvas-context-menu .canvas-context-label { flex: 1; }

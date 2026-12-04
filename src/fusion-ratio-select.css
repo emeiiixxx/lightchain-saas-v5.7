@@ -1,6 +1,10 @@
 /* Fusion ratio menu: Figma 202:12611, 202:12857, 202:13027. */
 .fusion-ratio-popup { width: 240px; padding: 4px; background: var(--surface-floating); box-shadow: var(--shadow-l); }
 .fusion-ratio-popup:popover-open { gap: 4px; }
+/* Personal center: Figma 583:65255; keep the original canvas menu layout. */
+.fusion-ratio-popup--defaults.lc-select-popup { padding: var(--spacing-base); background: var(--surface-secondary); }
+.fusion-ratio-popup--defaults.lc-select-popup:popover-open { gap: var(--spacing-base); }
+.fusion-ratio-title { flex: 0 0 auto; padding: var(--spacing-xs) var(--spacing-base); color: var(--text-tertiary); font-size: 12px; font-weight: 500; line-height: 16px; }
 .fusion-ratio-custom, .fusion-ratio-option { display: flex; flex: 0 0 auto; align-items: center; gap: 8px; height: 32px; padding: 0 8px; border: 0; border-radius: 8px; background: transparent; color: var(--text-secondary); font-size: 14px; font-weight: 400; line-height: 20px; }
 .fusion-ratio-custom { gap: 0; padding-right: 4px; }
 .fusion-ratio-custom > .icon { margin-right: 8px; }

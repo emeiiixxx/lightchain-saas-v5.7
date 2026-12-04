@@ -19,6 +19,7 @@ const alignments: [Alignment, string][] = [['left', '左对齐'], ['center', '�
 export function MultiSelectionControls({ board, onNotify, onTechPack }: { board: Board; onNotify: Notify; onTechPack: () => void }) {
   const { t, locale } = useLocale();
   const items = board.images.filter(item => board.selectedIds.includes(item.id));
+  const transformLocked = items.some(item => item.quickGenerationDraft);
   const grouped = !!items[0]?.groupId && items.every(item => item.groupId === items[0].groupId);
   const showTechPack = !grouped && items.length >= 2 && items.length <= 8
     && items.every(item => !item.shape && !item.generating && !item.generationFailed);
@@ -53,7 +54,7 @@ export function MultiSelectionControls({ board, onNotify, onTechPack }: { board:
     return () => { window.removeEventListener('pointerdown', close); window.removeEventListener('keydown', escape, true); };
   }, [alignOpen, arrangeOpen]);
   const start = (event: ReactPointerEvent<HTMLButtonElement>, handle: string) => {
-    if (event.button !== 0) return;
+    if (event.button !== 0 || transformLocked) return;
     event.preventDefault(); event.stopPropagation(); event.currentTarget.setPointerCapture(event.pointerId);
     if (handle === 'rotate') event.currentTarget.dataset.rotating = 'true';
     const rect = board.canvasRef.current!.getBoundingClientRect();
@@ -98,7 +99,7 @@ export function MultiSelectionControls({ board, onNotify, onTechPack }: { board:
   };
   return <>
     <div className="element-selection" style={{ left: frame.x * board.camera.zoom + board.camera.x, top: frame.y * board.camera.zoom + board.camera.y, width: frame.width * board.camera.zoom, height: frame.height * board.camera.zoom, transform: `rotate(${frame.rotation ?? 0}deg)` }}>
-      {['tl', 't', 'tr', 'l', 'r', 'bl', 'b', 'br', 'rotate'].map(handle => <button key={handle} type="button" data-canvas-ui className={`selection-handle handle-${handle}`} aria-label={t(handle === 'rotate' ? '旋转选中图片' : '调整选中图片尺寸')} onPointerDown={event => start(event, handle)} onPointerMove={move} onPointerUp={end} onPointerCancel={end} onLostPointerCapture={end}>{handle === 'rotate' && <Icon name="canvas-imgIcon0201" size={16} />}</button>)}
+      {!transformLocked && ['tl', 't', 'tr', 'l', 'r', 'bl', 'b', 'br', 'rotate'].map(handle => <button key={handle} type="button" data-canvas-ui className={`selection-handle handle-${handle}`} aria-label={t(handle === 'rotate' ? '旋转选中图片' : '调整选中图片尺寸')} onPointerDown={event => start(event, handle)} onPointerMove={move} onPointerUp={end} onPointerCancel={end} onLostPointerCapture={end}>{handle === 'rotate' && <Icon name="canvas-imgIcon0201" size={16} />}</button>)}
     </div>
     <div ref={toolbar} className="element-toolbar multi-selection-toolbar wb-surface" data-canvas-ui role="toolbar" aria-label={t('多选工具栏')} style={canvasToolbarPosition(bounds, board.camera, board.size, toolbarSize, 16, IMAGE_FILENAME_TOP_SPACE)}>
       {!grouped && <><div className="element-menu-anchor" data-workbench-menu>

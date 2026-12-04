@@ -14,15 +14,18 @@ export function TooltipHost() {
   useEffect(() => {
     let stationaryTimer: number | undefined;
     let stationaryHover: { anchor: HTMLElement; x: number; y: number } | null = null;
+    let draggingRange: HTMLInputElement | null = null;
     const clearStationary = () => {
       window.clearTimeout(stationaryTimer);
       stationaryTimer = undefined;
       stationaryHover = null;
     };
     const anchorOf = (node: EventTarget | null) => node instanceof Element ? node.closest<HTMLElement>('[data-tooltip]') : null;
+    const isRange = (anchor: HTMLElement | null): anchor is HTMLInputElement =>
+      anchor instanceof HTMLInputElement && anchor.type === 'range' && anchor.dataset.tooltipPosition === 'range';
     const show = (anchor: HTMLElement | null, event?: PointerEvent) => {
       if (!anchor || anchor.closest('[inert]')) return;
-      const label = anchor.dataset.tooltip;
+      const label = isRange(anchor) ? `${anchor.value}${anchor.dataset.tooltipSuffix ?? ''}` : anchor.dataset.tooltip;
       if (label && event && anchor.dataset.tooltipPosition === 'pointer-stationary') {
         const point = { x: event.clientX, y: event.clientY };
         if (stationaryHover?.anchor === anchor && stationaryHover.x === point.x && stationaryHover.y === point.y) return;
@@ -53,31 +56,50 @@ export function TooltipHost() {
       if (stationaryHover) hide();
       if (e.pointerType !== 'touch' && !e.buttons) pointer.current = { x: e.clientX, y: e.clientY };
     };
-    const out = (e: PointerEvent) => { if (anchorOf(e.target) !== anchorOf(e.relatedTarget)) hide(); };
+    const out = (e: PointerEvent) => { if (!draggingRange && anchorOf(e.target) !== anchorOf(e.relatedTarget)) hide(); };
+    const down = (e: PointerEvent) => {
+      const anchor = anchorOf(e.target);
+      if (isRange(anchor) && !anchor.disabled) { draggingRange = anchor; show(anchor); }
+      else { draggingRange = null; hide(); }
+    };
+    const input = (e: Event) => { const anchor = anchorOf(e.target); if (isRange(anchor)) show(anchor); };
+    const endRange = () => {
+      const anchor = draggingRange;
+      draggingRange = null;
+      if (!anchor) return;
+      if (anchor.matches(':hover, :focus-visible')) show(anchor); else hide();
+    };
+    const cancelRange = () => { draggingRange = null; hide(); };
     const focus = (e: FocusEvent) => { const anchor = anchorOf(e.target); if (document.documentElement.dataset.focusNavigation === 'keyboard' && anchor?.matches(':focus-visible')) show(anchor); };
     const key = (e: KeyboardEvent) => { if (e.key === 'Escape') hide(); };
     document.addEventListener('pointerover', over, true);
     document.addEventListener('pointerout', out, true);
     document.addEventListener('pointermove', move, true);
-    document.addEventListener('pointerdown', hide, true);
+    document.addEventListener('pointerdown', down, true);
+    document.addEventListener('pointerup', endRange, true);
+    document.addEventListener('pointercancel', cancelRange, true);
+    document.addEventListener('input', input, true);
     document.addEventListener('focusin', focus, true);
     document.addEventListener('focusout', hide, true);
     document.addEventListener('keydown', key, true);
     document.addEventListener('scroll', hide, true);
     document.addEventListener('wheel', hide, true);
-    window.addEventListener('blur', hide);
+    window.addEventListener('blur', cancelRange);
     return () => {
       clearStationary();
       document.removeEventListener('pointerover', over, true);
       document.removeEventListener('pointerout', out, true);
       document.removeEventListener('pointermove', move, true);
-      document.removeEventListener('pointerdown', hide, true);
+      document.removeEventListener('pointerdown', down, true);
+      document.removeEventListener('pointerup', endRange, true);
+      document.removeEventListener('pointercancel', cancelRange, true);
+      document.removeEventListener('input', input, true);
       document.removeEventListener('focusin', focus, true);
       document.removeEventListener('focusout', hide, true);
       document.removeEventListener('keydown', key, true);
       document.removeEventListener('scroll', hide, true);
       document.removeEventListener('wheel', hide, true);
-      window.removeEventListener('blur', hide);
+      window.removeEventListener('blur', cancelRange);
     };
   }, []);
   useEffect(() => {
@@ -99,7 +121,14 @@ export function TooltipHost() {
     let frame = 0;
     const position = () => {
       if (!anchor.isConnected || anchor.closest('[inert]') || (anchor.closest('dialog') && !anchor.closest('dialog')!.open)) { setTarget(null); return; }
-      const a = anchor.getBoundingClientRect();
+      let a = anchor.getBoundingClientRect();
+      if (anchor instanceof HTMLInputElement && anchor.type === 'range' && anchor.dataset.tooltipPosition === 'range') {
+        const min = Number(anchor.min), max = Number(anchor.max);
+        const progress = max > min ? Math.max(0, Math.min(1, (anchor.valueAsNumber - min) / (max - min))) : 0;
+        // The shared Slider uses a circular thumb the same height as its input.
+        const thumb = Math.min(a.height, a.width);
+        a = new DOMRect(a.left + progress * (a.width - thumb), a.top, thumb, a.height);
+      }
       const w = window.innerWidth, h = window.innerHeight;
       if (followPointer) {
         tip.dataset.side = 'pointer';

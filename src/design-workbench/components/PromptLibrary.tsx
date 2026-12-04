@@ -180,7 +180,12 @@ export function PromptLibrary({phase,entries,uploads,onUpload,onStore,onNotify:n
  const current=visible.find(e=>e.id===selected)??visible[0];
  const activeId=draft?.id??current?.id;
  const isEmpty=visible.length===0&&!draft;
- return <dialog ref={ref} data-overlay data-select-popup className="prompt-library" data-phase={phase} inert={phase==='exit'} aria-label={t('提示词库')} aria-busy={busy} onCancel={e=>{if(e.target!==e.currentTarget)return;e.preventDefault();close();}}>
+ return <dialog ref={ref} data-overlay data-select-popup className="prompt-library" data-phase={phase} inert={phase==='exit'} aria-label={t('提示词库')} aria-busy={busy} onCancel={e=>{
+   if(e.target!==e.currentTarget)return;
+   e.preventDefault();e.stopPropagation();
+   if(savingRef.current||batch.busy)return;
+   if(batch.active)batch.done();else close();
+ }}>
  <aside><PromptLibraryNavigation categories={categoryOptions} categoryIdentities={categoryIdentities} value={activeCategory} locale={locale} query={query} onQueryChange={value=>{if(busy)return;if(batch.active&&value!==query)batch.clear();setQuery(value);setMenu(null);}}
  disabled={coverBusy||referenceBusy||busy} addingPromptDisabled={!!draft||busy||batch.active} onAddPrompt={addPrompt}
  batchActive={batch.active} batchEntryDisabled={batchEntryDisabled} onStartBatch={startBatch}

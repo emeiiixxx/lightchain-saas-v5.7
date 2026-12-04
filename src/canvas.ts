@@ -9,6 +9,7 @@ import { packStandaloneRows } from './canvas-standalone-layout';
 import type { GeneratedMediaFile } from './canvas-media-filename';
 import type { CanvasLayoutMetadata } from './canvas-layout-groups';
 import { demoGenerationSettingsMemory, rememberedWorkflowKind } from './generation-settings-memory';
+import { getGenerationPreference } from './generation-defaults';
 import { materialWorkflowSize } from './material-workflow';
 export type Viewport = { x: number; y: number; zoom: number };
 export type FusionReference = { id: string; name: string; url: string; sourceImageId?: string; thumbnailOnly?: boolean; drawingGuide?: DrawingGuide; width?: number; height?: number; naturalWidth?: number; naturalHeight?: number };
@@ -35,7 +36,13 @@ export const defaultFusion = (kind: WorkflowKind = 'fusion'): FusionSettings => 
 export function newFusionSettings(kind: WorkflowKind = 'fusion'): FusionSettings {
   const settings = defaultFusion(kind);
   const memoryKind = rememberedWorkflowKind(kind);
-  return memoryKind ? { ...settings, ...demoGenerationSettingsMemory.read(memoryKind, settings) } : settings;
+  const remembered = memoryKind ? { ...settings, ...demoGenerationSettingsMemory.read(memoryKind, settings) } : settings;
+  const preference = kind === 'fusion' ? getGenerationPreference('fusion') : undefined;
+  return preference?.mode === 'custom'
+    ? { ...remembered, ratio: preference.values.ratio, ratioMode: preference.values.ratioMode,
+      customRatioInput: preference.values.customRatioInput ? { ...preference.values.customRatioInput } : undefined,
+      resolution: preference.values.resolution }
+    : remembered;
 }
 export const FUSION_GAP = 80;
 export const GROUP_GAP = 240;

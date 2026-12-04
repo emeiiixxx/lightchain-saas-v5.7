@@ -7,7 +7,7 @@ import type { CanvasRasterCache } from './canvas-raster-cache';
 
 type Camera = { x: number; y: number; zoom: number };
 type Viewport = { width: number; height: number };
-export type CanvasPalette = { background: string; surface: string; text: string; filenameText: string; filenameIcon: HTMLImageElement | null; foregroundFilenameIds: ReadonlySet<string>; track: string; progress: string; loadingLabel: string; badgeBackground: string; badgeText: string; coverId?: string; coverLabel: string; vectorLabel: string; fontFamily: string };
+export type CanvasPalette = { background: string; surface: string; text: string; filenameText: string; filenameIcon: HTMLImageElement | null; quickGenerationIcon?: HTMLImageElement | null; foregroundFilenameIds: ReadonlySet<string>; track: string; progress: string; loadingLabel: string; badgeBackground: string; badgeText: string; coverId?: string; coverLabel: string; vectorLabel: string; fontFamily: string };
 
 // Figma 31:17639: 16px image icon, 4px gap, 12/16 text and an 8px
 // image gap stay in screen pixels; only the row width follows the image zoom.
@@ -34,18 +34,18 @@ function filenameLabel(ctx: CanvasRenderingContext2D, name: string, available: n
   filenameLabels.set(key, label);
   return label;
 }
-const tintedFilenameIcons = new Map<string, HTMLCanvasElement>();
-function filenameIcon(source: HTMLImageElement, color: string) {
-  const key = `${source.src}:${color}`;
-  const cached = tintedFilenameIcons.get(key);
+const tintedCanvasIcons = new Map<string, HTMLCanvasElement>();
+function tintCanvasIcon(source: HTMLImageElement, color: string, size = 32) {
+  const key = `${source.src}:${color}:${size}`;
+  const cached = tintedCanvasIcons.get(key);
   if (cached) return cached;
-  const canvas = document.createElement('canvas'); canvas.width = 32; canvas.height = 32;
+  const canvas = document.createElement('canvas'); canvas.width = size; canvas.height = size;
   const context = canvas.getContext('2d');
   if (!context) return source;
-  context.drawImage(source, 0, 0, 32, 32);
+  context.drawImage(source, 0, 0, size, size);
   context.globalCompositeOperation = 'source-in';
-  context.fillStyle = color; context.fillRect(0, 0, 32, 32);
-  tintedFilenameIcons.set(key, canvas);
+  context.fillStyle = color; context.fillRect(0, 0, size, size);
+  tintedCanvasIcons.set(key, canvas);
   return canvas;
 }
 
@@ -56,7 +56,7 @@ export function paintCanvasImageFilename(ctx: CanvasRenderingContext2D, image: C
   ctx.save(); ctx.translate(bounds.x, bounds.y); ctx.scale(1 / zoom, 1 / zoom);
   ctx.globalAlpha = 1;
   ctx.beginPath(); ctx.rect(0, -IMAGE_FILENAME_TOP_SPACE, width, 16); ctx.clip();
-  if (palette.filenameIcon) ctx.drawImage(filenameIcon(palette.filenameIcon, palette.filenameText), 0, -IMAGE_FILENAME_TOP_SPACE, 16, 16);
+  if (palette.filenameIcon) ctx.drawImage(tintCanvasIcon(palette.filenameIcon, palette.filenameText), 0, -IMAGE_FILENAME_TOP_SPACE, 16, 16);
   ctx.font = `400 12px ${palette.fontFamily}`;
   ctx.fillStyle = palette.filenameText; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
   ctx.fillText(filenameLabel(ctx, canvasMediaDisplayName(image.name), width - 20), 20, -IMAGE_FILENAME_TOP_SPACE + 8);
@@ -94,6 +94,20 @@ function visible(image: CanvasImage, camera: Camera, viewport: Viewport) {
 
 // Shared native-size image painter; isolation never changes individual alpha values.
 export function paintCanvasImage(ctx: CanvasRenderingContext2D, img: CanvasImage, palette: CanvasPalette, rasters?: CanvasRasterCache) {
+  if (img.quickGenerationDraft) {
+    ctx.save();
+    ctx.translate(img.x + img.width / 2, img.y + img.height / 2);
+    ctx.rotate((img.rotation ?? 0) * Math.PI / 180);
+    ctx.globalAlpha = (img.opacity ?? 100) / 100;
+    ctx.fillStyle = palette.surface;
+    ctx.fillRect(-img.width / 2, -img.height / 2, img.width, img.height);
+    const scale = Math.min(img.width, img.height) / 1024;
+    ctx.scale(scale, scale);
+    if (palette.quickGenerationIcon) ctx.drawImage(tintCanvasIcon(palette.quickGenerationIcon, palette.filenameText, 256), -48, -80, 96, 96);
+    ctx.fillStyle = palette.filenameText; ctx.font = `400 32px ${palette.fontFamily}`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(canvasMediaDisplayName(img.name), 0, 56, 880);
+    ctx.restore(); return;
+  }
   if (img.shape) {
     ctx.save(); ctx.translate(img.x + img.width / 2, img.y + img.height / 2);
     ctx.rotate((img.rotation ?? 0) * Math.PI / 180); ctx.scale(img.flipX ? -1 : 1, img.flipY ? -1 : 1);
@@ -175,7 +189,7 @@ export class CanvasIsolationCache {
     const scale = Math.min(dpr, 2, Math.sqrt(MAX_PIXELS / viewport.width / viewport.height), MAX_EDGE / viewport.width, MAX_EDGE / viewport.height);
     const width = Math.max(1, Math.floor(viewport.width * scale)), height = Math.max(1, Math.floor(viewport.height * scale));
     const key = this.key;
-    const label = [palette.loadingLabel, palette.coverLabel, palette.vectorLabel, palette.coverId, palette.filenameText, palette.filenameIcon?.src, [...palette.foregroundFilenameIds].join(',')].join('|');
+    const label = [palette.loadingLabel, palette.coverLabel, palette.vectorLabel, palette.coverId, palette.filenameText, palette.filenameIcon?.src, palette.quickGenerationIcon?.src, [...palette.foregroundFilenameIds].join(',')].join('|');
     if (key && key.images === images && key.id === id && key.camera.x === camera.x && key.camera.y === camera.y && key.camera.zoom === camera.zoom && key.viewport.width === viewport.width && key.viewport.height === viewport.height && key.width === width && key.height === height && key.theme === theme && key.label === label) return this.canvas;
     try {
       const canvas = this.canvas ??= document.createElement('canvas');

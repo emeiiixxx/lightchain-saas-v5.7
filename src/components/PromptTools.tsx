@@ -201,7 +201,12 @@ function PromptLibrary({phase,entries,maxLength,onStore,onApply,onClose}:{phase:
    }
  };
  const saveDisabled=addingCategory||coverBusy||referenceBusy||saving||!draft?.name.trim()||!draft?.content.trim();
- return <dialog ref={ref} data-overlay data-select-popup className="prompt-library" data-phase={phase} inert={phase==='exit'} aria-label="提示词库" aria-busy={busy} onCancel={e=>{if(e.target!==e.currentTarget)return;e.preventDefault();if(!busy)onClose();}}>
+ return <dialog ref={ref} data-overlay data-select-popup className="prompt-library" data-phase={phase} inert={phase==='exit'} aria-label="提示词库" aria-busy={busy} onCancel={e=>{
+   if(e.target!==e.currentTarget)return;
+   e.preventDefault();e.stopPropagation();
+   if(busy)return;
+   if(batch.active)batch.done();else onClose();
+ }}>
  <aside><PromptLibraryNavigation categories={categoryOptions} categoryIdentities={categoryIdentities} value={activeCategory} locale={locale} disabled={busy} addingPromptDisabled={!!draft||busy}
    batchActive={batch.active} batchEntryDisabled={!!draft||!entries.length} onStartBatch={()=>{setQuery('');setMenu(null);batch.start();}}
    onChange={value=>{if(value!==activeCategory)batch.clear();setCategory(value);setSelected('');setDraft(null);setMenu(null);}} onAddPrompt={addPrompt} onCreateCategory={name=>createCategory(name,locale)} onCategoryCreated={setCategory} onOpenManageCategories={cancelDraft} onManageCategories={changes=>manageCategories(changes,locale)} query={query} onQueryChange={setQuery}/>

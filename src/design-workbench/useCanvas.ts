@@ -22,7 +22,7 @@ import { canvasMediaFilename, type GeneratedMediaFile } from '../canvas-media-fi
 import { createCopyFilenameAllocator } from '../canvas-copy-filename';
 import { hitShape, shapeSvg, type CanvasShape, type ShapeKind } from './canvas-shapes';
 
-export type CanvasImage = { shape?: CanvasShape; id: string; name: string; filenameEdited?: boolean; image: HTMLImageElement; url: string; mimeType?: string; generatedFile?: GeneratedMediaFile; x: number; y: number; width: number; height: number; addedAt?: number; additionBatchId?: string; contentGroupId?: string; agentConversationId?: string; generatedAt?: number; uploadedAt?: number; origin?: 'upload' | 'generated' | 'copy'; generationParentId?: string; generationRootId?: string; generationRootAddedAt?: number; generationBatchId?: string; generationIndex?: number; groupId?: string; groupedAt?: number; generating?: boolean; generationFailed?: boolean; taskResultId?: string; generationPlacement?: 'agent'; fit?: 'cover'; rotation?: number; radius?: number; opacity?: number; flipX?: boolean; flipY?: boolean; stroke?: string; strokeWidth?: number; strokeOpacity?: number; strokeStyle?: 'solid' | 'dashed' | 'dotted'; strokeAlign?: 'inside' | 'center' | 'outside'; favorite?: boolean; cover?: boolean };
+export type CanvasImage = { quickGenerationDraft?: boolean; quickGenerationKind?: 'image' | 'seamless-pattern'; shape?: CanvasShape; id: string; name: string; filenameEdited?: boolean; image: HTMLImageElement; url: string; mimeType?: string; generatedFile?: GeneratedMediaFile; x: number; y: number; width: number; height: number; addedAt?: number; additionBatchId?: string; contentGroupId?: string; agentConversationId?: string; generatedAt?: number; uploadedAt?: number; origin?: 'upload' | 'generated' | 'copy'; generationParentId?: string; generationRootId?: string; generationRootAddedAt?: number; generationBatchId?: string; generationIndex?: number; groupId?: string; groupedAt?: number; generating?: boolean; generationFailed?: boolean; taskResultId?: string; generationPlacement?: 'agent'; fit?: 'cover'; rotation?: number; radius?: number; opacity?: number; flipX?: boolean; flipY?: boolean; stroke?: string; strokeWidth?: number; strokeOpacity?: number; strokeStyle?: 'solid' | 'dashed' | 'dotted'; strokeAlign?: 'inside' | 'center' | 'outside'; favorite?: boolean; cover?: boolean };
 function refreshShapeAsset(item: CanvasImage, patch?: Partial<CanvasImage>): CanvasImage {
   if (!item.shape || (patch && !['shape', 'width', 'height', 'stroke', 'strokeWidth', 'strokeOpacity', 'strokeStyle', 'radius', 'flipX', 'flipY'].some(key => key in patch))) return item;
   const url = shapeSvg(item.shape, item.width, item.height, item.stroke, item.strokeWidth, item);
@@ -66,12 +66,20 @@ const editing = (target: EventTarget | null) => target instanceof HTMLElement &&
 
 export function useCanvas(notify: Notify, theme: 'dark' | 'light', locale = 'zh-CN') {
   const [fileNamer] = useState(createDesignCanvasFileNamer);
-
+  
   const [filenameIcon, setFilenameIcon] = useState<HTMLImageElement | null>(null);
+  const [quickGenerationIcon, setQuickGenerationIcon] = useState<HTMLImageElement | null>(null);
   useEffect(() => {
     let active = true;
     const image = new Image(); image.src = '/assets/design-workbench/canvas-image-name.svg';
     void image.decode().then(() => { if (active) setFilenameIcon(image); }).catch(() => {});
+    return () => { active = false; };
+  }, []);
+  useEffect(() => {
+    let active = true;
+    // 5.1 Beta Icon/Business/AI, Name=image-generation (120:192), original SVG.
+    const image = new Image(); image.src = '/assets/design-workbench/quick-generation-placeholder.svg';
+    void image.decode().then(() => { if (active) setQuickGenerationIcon(image); }).catch(() => {});
     return () => { active = false; };
   }, []);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -399,6 +407,28 @@ export function useCanvas(notify: Notify, theme: 'dark' | 'light', locale = 'zh-
     };
     frame = requestAnimationFrame(tick);
   }, [worldPoint, flushCamera]);
+  const revealFloatingComposer = useCallback((id: string, height: number) => {
+    let frame = 0;
+    let ownAnimation: (() => void) | null = null;
+    const reveal = () => {
+      if (lock.current || gesture.current || live.current.selected !== id) return;
+      // Let entry focus finish before measuring; growth must not interrupt its zoom.
+      if (focusAnimation.current) { frame = requestAnimationFrame(reveal); return; }
+      flushCamera();
+      const state = live.current;
+      const image = state.images.find(item => item.id === id);
+      if (!image) return;
+      const bounds = imageBounds(image);
+      // The floating composer sits 24px below its image. Keep the bottom toolbar clear.
+      const bottom = (bounds.y + bounds.height) * state.camera.zoom + state.camera.y + 24 + height;
+      const overflow = bottom - (state.size.height - 88);
+      if (overflow <= 1) return;
+      transitionCamera({ ...state.camera, y: state.camera.y - overflow }, true);
+      ownAnimation = focusAnimation.current;
+    };
+    reveal();
+    return () => { cancelAnimationFrame(frame); ownAnimation?.(); };
+  }, [flushCamera, transitionCamera]);
   const zoomAt = useCallback((zoom: number, point?: Point, options?: { animate?: boolean; duration?: number }) => {
     if (lock.current) return;
     finishPlacement();
@@ -650,7 +680,7 @@ export function useCanvas(notify: Notify, theme: 'dark' | 'light', locale = 'zh-
     finishPlacement();
     const state = live.current;
     const target = state.images.find(item => item.id === imageId);
-    if (!target || target.shape || target.generating || target.generationFailed) return false;
+    if (!target || target.shape || target.generating || target.generationFailed || target.quickGenerationDraft) return false;
     if (!target.cover) {
       remember(state.images);
       const next = state.images.map(item => ({ ...item, cover: item.id === imageId }));
@@ -671,7 +701,7 @@ export function useCanvas(notify: Notify, theme: 'dark' | 'light', locale = 'zh-
   }, [remember, notify, finishPlacement]);
   const downloadImage = useCallback(async (format: 'PNG' | 'JPG' | 'WebP' | 'AVIF') => {
     const state = live.current;
-    const items = state.images.filter(item => state.selectedIds.includes(item.id) && !item.generating && !item.generationFailed);
+    const items = state.images.filter(item => state.selectedIds.includes(item.id) && !item.generating && !item.generationFailed && !item.quickGenerationDraft);
     if (!items.length) return;
     try {
       if (items.length > 1) await downloadSelection(items, format);
@@ -819,12 +849,13 @@ export function useCanvas(notify: Notify, theme: 'dark' | 'light', locale = 'zh-
     const state = live.current;
     const normalized = restoreCanvasContentGroups(state.images);
     const requestedIds = new Set([sourceId, ...(fallback?.sourceIds ?? [])].filter(Boolean));
-    const sources = normalized.filter(item => requestedIds.has(item.id) && !item.generating && !item.generationFailed);
+    const sources = normalized.filter(item => requestedIds.has(item.id) && !item.generating && !item.generationFailed && !item.quickGenerationDraft);
     const existingSource = normalized.find(item => item.id === sourceId);
     if (existingSource?.generating || existingSource?.generationFailed || (!existingSource && !fallback)) return [];
     const viewport = agentViewport();
     const start = worldPoint({ x: viewport.left, y: viewport.top });
-    const source = existingSource;
+    const draft = existingSource?.quickGenerationDraft ? existingSource : undefined;
+    const source = draft ? undefined : existingSource;
     const defaultSize = fallback?.outputSize ?? fallback?.sourceSize
       ?? { width: source?.image.naturalWidth || source?.width || 1024, height: source?.image.naturalHeight || source?.height || 1024 };
     const sizes = Array.from({ length: count }, (_, index) => fallback?.outputSizes?.[index] ?? defaultSize);
@@ -832,10 +863,10 @@ export function useCanvas(notify: Notify, theme: 'dark' | 'light', locale = 'zh-
     const batchId = fallback?.taskRecordId ?? crypto.randomUUID();
     const groupIds = new Set(sources.map(item => item.contentGroupId!));
     const contentGroupId = groupIds.size === 1 ? [...groupIds][0] : `tool:${batchId}`;
-    const image = source?.image ?? new Image();
+    const image = source?.image ?? draft?.image ?? new Image();
     const pending = sizes.map((size, index): Omit<CanvasImage, 'x' | 'y'> => {
       const result: Omit<CanvasImage, 'x' | 'y'> = {
-        id: crypto.randomUUID(), addedAt: nextCanvasTime(), name: `${source?.name ?? '生成结果'} · ${index + 1}`, image, url: source?.url ?? '',
+        id: crypto.randomUUID(), addedAt: nextCanvasTime(), name: `${source?.name ?? '生成结果'} · ${index + 1}`, image, url: source?.url ?? draft?.url ?? '',
         generationParentId: source?.id, generationRootId: source?.generationRootId ?? source?.id,
         generationRootAddedAt: source?.generationRootAddedAt ?? source?.addedAt ?? 0,
         generationBatchId: batchId, generationIndex: index, contentGroupId, origin: 'generated',
@@ -847,10 +878,14 @@ export function useCanvas(notify: Notify, theme: 'dark' | 'light', locale = 'zh-
     const targetZoom = imageBatchFitZoom(imageBatchSize(pending),
       { width: viewport.right - viewport.left, height: viewport.bottom - viewport.top }, IMAGE_FILENAME_TOP_SPACE, state.camera.zoom);
     const filenameTopSpace = IMAGE_FILENAME_TOP_SPACE / targetZoom;
-    const additions = placeToolbarImageBatch(pending, normalized,
-      { ...start, width: (viewport.right - viewport.left) / state.camera.zoom, height: (viewport.bottom - viewport.top) / state.camera.zoom }, filenameTopSpace, sources.map(item => item.id));
+    const worldViewport = { ...start, width: (viewport.right - viewport.left) / state.camera.zoom, height: (viewport.bottom - viewport.top) / state.camera.zoom };
+    // A text-to-image draft reserves its own result position; it is replaced
+    // atomically with the output batch and never becomes a source/reference.
+    const additions = draft
+      ? placeAddedImages(pending, normalized, worldViewport, { point: { x: draft.x, y: draft.y }, filenameTopSpace })
+      : placeToolbarImageBatch(pending, normalized, worldViewport, filenameTopSpace, sources.map(item => item.id));
     remember(state.images);
-    const next = [...normalized, ...additions]; live.current.images = next; setImages(next);
+    const next = [...normalized.filter(item => item.id !== draft?.id), ...additions]; live.current.images = next; setImages(next);
     selectMany([]);
     if (fallback?.focus !== false) focusAgentImages(additions);
     return additions;
@@ -911,7 +946,7 @@ export function useCanvas(notify: Notify, theme: 'dark' | 'light', locale = 'zh-
     observer.observe(canvas); return () => observer.disconnect();
   }, []);
   // Resolve CSS tokens after the theme is applied, and reuse them while panning.
-  const paletteCache = useMemo(() => ({ value: null as CanvasPalette | null }), [theme, locale, selectedIds, projectCover, filenameIcon, fontVersion]);
+  const paletteCache = useMemo(() => ({ value: null as CanvasPalette | null }), [theme, locale, selectedIds, projectCover, filenameIcon, quickGenerationIcon, fontVersion]);
   useEffect(() => {
     const canvas = canvasRef.current!, ctx = canvas.getContext('2d');
     if (!ctx || size.width <= 0 || size.height <= 0) {
@@ -932,6 +967,7 @@ export function useCanvas(notify: Notify, theme: 'dark' | 'light', locale = 'zh-
       text: style.getPropertyValue('--text-secondary').trim(),
       filenameText: style.getPropertyValue('--text-tertiary').trim(),
       filenameIcon,
+      quickGenerationIcon,
       foregroundFilenameIds: new Set(selectedIds),
       track: style.getPropertyValue('--border-strong').trim(),
       progress: style.getPropertyValue('--brand-primary-hover').trim(),
@@ -972,7 +1008,7 @@ export function useCanvas(notify: Notify, theme: 'dark' | 'light', locale = 'zh-
       paintCanvasImage(ctx, shapePreview, palette); ctx.restore();
     }
     rasterCache.endFrame();
-  }, [images, selectedIds, camera, size, theme, locale, isolation, projectCover, filenameIcon, shapePreview, rasterCache, rasterVersion, paletteCache]);
+  }, [images, selectedIds, camera, size, theme, locale, isolation, projectCover, filenameIcon, quickGenerationIcon, shapePreview, rasterCache, rasterVersion, paletteCache]);
 
   useEffect(() => {
     const canvas = canvasRef.current!, stage = canvas.parentElement!;
@@ -1116,7 +1152,11 @@ export function useCanvas(notify: Notify, theme: 'dark' | 'light', locale = 'zh-
         if (event?.type === 'pointerup') move(event);
         finishCopyDrag(event?.type === 'pointerup' && !lock.current);
       }
-      if (event?.type === 'pointerup' && drag?.blank && drag.primary && !drag.moved) setBlankClickVersion(value => value + 1);
+      if (event?.type === 'pointerup' && drag?.blank && drag.primary && !drag.moved) {
+        // A blank tap dismisses a generation draft; dragging still pans the canvas.
+        if (live.current.images.some(item => item.id === live.current.selected && item.quickGenerationDraft)) setSelected(null);
+        setBlankClickVersion(value => value + 1);
+      }
       gesture.current = null; setMarquee(null); setPanning(false); updateMoveCursor();
       if (drag && canvas.hasPointerCapture(drag.pointer)) canvas.releasePointerCapture(drag.pointer);
     };
@@ -1175,5 +1215,7 @@ export function useCanvas(notify: Notify, theme: 'dark' | 'light', locale = 'zh-
     setMode('select'); setShapeTool(kind); setSelected(null); setContextMenu(null);
     canvasRef.current?.focus({ preventScroll: true });
   }, [restored, cancelShape, finishPlacement, setSelected]);
-  return { shapeTool, selectShapeTool, restored, lookupImageFilename, projectCover, isolationActive: isolation.amount > 0 && images.some(image => image.id === isolation.id && !image.generating), locked, setInteractionLocked, setQuickEditing, blankClickVersion, setIsolatedImageId, editingViewport, focusImage, focusAgentResults, addAgentImages, selectedIds, hoveredId, marquee, selectMany, updateImages, renameImage, groupSelection, alignSelection, contextMenu, setContextMenu, copySelected, paste, canPaste: copied.length > 0, reorder, reorderLayer, setCover, resetCover, downloadImage, size, mode, effectiveMode, setMode: chooseMode, beginEdit, updateSelected, duplicate, arrange, redo, canUndo: !images.some(image => image.generating) && history.current.length > 0, canRedo: !images.some(image => image.generating) && future.current.length > 0, historyVersion, canvasRef, images, selected, setSelected, camera, panning, upload, addImages, beginGeneration, beginResultRetry, finishGeneration, zoomAt, navigateMinimap, fit, returnToContent, removeSelected, undo };
+  return {
+    revealFloatingComposer,
+    shapeTool, selectShapeTool, restored, lookupImageFilename, projectCover, isolationActive: isolation.amount > 0 && images.some(image => image.id === isolation.id && !image.generating), locked, setInteractionLocked, setQuickEditing, blankClickVersion, setIsolatedImageId, editingViewport, focusImage, focusAgentResults, addAgentImages, selectedIds, hoveredId, marquee, selectMany, updateImages, renameImage, groupSelection, alignSelection, contextMenu, setContextMenu, copySelected, paste, canPaste: copied.length > 0, reorder, reorderLayer, setCover, resetCover, downloadImage, size, mode, effectiveMode, setMode: chooseMode, beginEdit, updateSelected, duplicate, arrange, redo, canUndo: !images.some(image => image.generating) && history.current.length > 0, canRedo: !images.some(image => image.generating) && future.current.length > 0, historyVersion, canvasRef, images, selected, setSelected, camera, panning, upload, addImages, beginGeneration, beginResultRetry, finishGeneration, zoomAt, navigateMinimap, fit, returnToContent, removeSelected, undo };
 }

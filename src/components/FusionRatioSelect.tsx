@@ -1,5 +1,5 @@
 import { iconAssetUrl } from '../inline-icons';
-import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import type { Locale } from '../i18n';
 import type { FusionSettings } from '../canvas';
@@ -7,6 +7,9 @@ import { fusionAspectRatios, parseFusionCustomRatio } from '../fusion-aspect-rat
 import { usePresence } from '../usePresence';
 import { Icon } from './ui';
 import { notify } from './Toast';
+import { SettingPopup } from './SettingPopup';
+import { SettingSelectTrigger } from './SettingSelectTrigger';
+import { useCloseOnAncestorScroll } from './useCloseOnAncestorScroll';
 import '../fusion-ratio-select.css';
 
 const copy = {
@@ -20,6 +23,13 @@ type Props = {
   value: string;
   custom: boolean;
   savedInput?: FusionSettings['customRatioInput'];
+  disabled?: boolean;
+  label?: string;
+  displayValue?: string;
+  className?: string;
+  portalContainer?: Element | null;
+  popupBoundary?: Element | null;
+  closeOnAncestorScroll?: boolean;
   onChange: (patch: Partial<Pick<FusionSettings, 'ratio' | 'ratioMode' | 'customRatioInput'>>) => void;
 };
 
@@ -31,7 +41,7 @@ function RatioIcon({ ratio, size = 20 }: { ratio: string; size?: number }) {
 
 // Figma 202:12611 / 202:12857 / 202:13027. Remember inputs independently
 // from the applied ratio, including when the virtualized node remounts.
-export function FusionRatioSelect({ locale, value, custom, savedInput, onChange }: Props) {
+export function FusionRatioSelect({ locale, value, custom, savedInput, disabled = false, label, displayValue, className = '', portalContainer, popupBoundary, closeOnAncestorScroll = false, onChange }: Props) {
   const t = copy[locale];
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -44,6 +54,9 @@ export function FusionRatioSelect({ locale, value, custom, savedInput, onChange 
   const widthInput = useRef<HTMLInputElement>(null);
   const keyboardOpen = useRef(false);
   const id = useId();
+  const adaptivePopup = popupBoundary !== undefined;
+  useCloseOnAncestorScroll(closeOnAncestorScroll && open, trigger, menu, () => setOpen(false));
+  useEffect(() => { if (disabled) setOpen(false); }, [disabled]);
 
   useEffect(() => {
     const outside = (target: EventTarget | null) => target instanceof Node && !trigger.current?.contains(target) && !menu.current?.contains(target);
@@ -60,7 +73,7 @@ export function FusionRatioSelect({ locale, value, custom, savedInput, onChange 
   }, [id]);
 
   useLayoutEffect(() => {
-    if (!shown.value || !menu.current) return;
+    if (adaptivePopup || !shown.value || !menu.current) return;
     const popup = menu.current;
     if (!popup.matches(':popover-open')) popup.showPopover();
     let frame = 0;
@@ -78,15 +91,19 @@ export function FusionRatioSelect({ locale, value, custom, savedInput, onChange 
       if (open) frame = requestAnimationFrame(position);
     };
     position();
-    if (open && keyboardOpen.current) {
+    return () => cancelAnimationFrame(frame);
+  }, [shown.value, open, adaptivePopup]);
+
+  useLayoutEffect(() => {
+    if (shown.value && open && keyboardOpen.current) {
       if (custom) widthInput.current?.focus({ preventScroll: true });
-      else popup.querySelector<HTMLButtonElement>('[aria-pressed="true"]')?.focus({ preventScroll: true });
+      else menu.current?.querySelector<HTMLButtonElement>('[aria-pressed="true"]')?.focus({ preventScroll: true });
       keyboardOpen.current = false;
     }
-    return () => cancelAnimationFrame(frame);
   }, [shown.value, open, custom]);
 
   function expand(fromKeyboard = false) {
+    if (disabled) return;
     const [w = '', h = ''] = custom ? value.split(':') : [];
     setWidth(savedInput?.width ?? w); setHeight(savedInput?.height ?? h);
     setEditing(false); setInvalid(false);
@@ -114,20 +131,7 @@ export function FusionRatioSelect({ locale, value, custom, savedInput, onChange 
     onChange({ ratio, ratioMode: 'custom', customRatioInput: { width: w, height: h } });
   }
 
-  return <div className="fusion-setting">
-    <button ref={trigger} type="button" className="lc-setting-select" aria-label={t.label} aria-haspopup="dialog" aria-controls={id} aria-expanded={open}
-      onClick={() => open ? close() : expand()}
-      onKeyDown={event => {
-        if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { event.preventDefault(); expand(true); }
-        if (event.key === 'Escape' && open) { event.stopPropagation(); close(); }
-      }}>
-      <RatioIcon ratio={custom ? 'custom' : fusionAspectRatios.some(ratio => ratio === value) ? value : 'auto'} size={16} />
-      <span className="lc-setting-select-value">{custom ? `${t.custom} ${value}` : value === 'auto' ? t.auto : value}</span>
-      <Icon name="imgChevron" size={16} className="lc-setting-select-chevron" />
-    </button>
-    {shown.value && createPortal(<div ref={menu} popover="manual" className="lc-select-popup fusion-ratio-popup nodrag nopan nowheel" data-select-popup data-overlay data-node-id={editing ? '202:12857' : custom ? '202:13027' : '202:12611'} data-phase={shown.phase} inert={shown.phase === 'exit'} role="dialog" id={id} aria-label={t.label}
-      onPointerDown={event => event.stopPropagation()}
-      onKeyDown={event => {
+  const onMenuKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
         if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(true); return; }
         if (event.target instanceof HTMLInputElement) {
           if (event.key === 'Enter' && !event.nativeEvent.isComposing) { event.preventDefault(); event.stopPropagation(); confirm(); }
@@ -138,7 +142,9 @@ export function FusionRatioSelect({ locale, value, custom, savedInput, onChange 
         if (index < 0) return;
         const next = event.key === 'ArrowDown' ? (index + 1) % buttons.length : event.key === 'ArrowUp' ? (index - 1 + buttons.length) % buttons.length : event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1 : -1;
         if (next >= 0) { event.preventDefault(); event.stopPropagation(); buttons[next]?.focus(); }
-      }}>
+  };
+  const contents = <>
+      {adaptivePopup && <div className="fusion-ratio-title">{t.label}</div>}
       <div className="fusion-ratio-custom" data-selected={custom && !editing} data-editing={editing} role="group" aria-label={t.custom}>
         <RatioIcon ratio="custom" />
         <span className="fusion-ratio-custom-label" aria-hidden={editing} onClick={() => widthInput.current?.focus()}><span>{t.custom}</span></span>
@@ -163,6 +169,30 @@ export function FusionRatioSelect({ locale, value, custom, savedInput, onChange 
         <RatioIcon ratio={ratio} /><span>{ratio === 'auto' ? t.auto : ratio}</span>
         {!editing && !custom && value === ratio && <RatioIcon ratio="check" size={16} />}
       </button>)}
-    </div>, document.body)}
+  </>;
+  const popupProps = {
+    id, role: 'dialog', 'aria-label': label ?? t.label,
+    'data-node-id': editing ? '202:12857' : custom ? '202:13027' : '202:12611',
+    onKeyDown: onMenuKeyDown,
+  };
+  return <div className={`fusion-setting ${className}`}>
+    {adaptivePopup ? <SettingSelectTrigger ref={trigger} disabled={disabled} label={label ?? t.label} aria-haspopup="dialog" aria-controls={id}
+      open={open} onOpen={expand} onClose={() => close()} value={displayValue ?? (custom ? `${t.custom} ${value}` : value === 'auto' ? t.auto : value)} />
+      : <button ref={trigger} type="button" disabled={disabled} className="lc-setting-select" aria-label={label ?? t.label} aria-haspopup="dialog" aria-controls={id} aria-expanded={open}
+        onClick={() => open ? close() : expand()}
+        onKeyDown={event => {
+          if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { event.preventDefault(); expand(true); }
+          if (event.key === 'Escape' && open) { event.stopPropagation(); close(); }
+        }}>
+        <RatioIcon ratio={custom ? 'custom' : fusionAspectRatios.some(ratio => ratio === value) ? value : 'auto'} size={16} />
+        <span className="lc-setting-select-value">{displayValue ?? (custom ? `${t.custom} ${value}` : value === 'auto' ? t.auto : value)}</span>
+        <Icon name="imgChevron" size={16} className="lc-setting-select-chevron" />
+      </button>}
+    {shown.value && (adaptivePopup
+      ? <SettingPopup {...popupProps} anchor={trigger} popupRef={menu} open={open} phase={shown.phase} disabled={disabled}
+        container={portalContainer} boundary={popupBoundary} width="trigger" onDismiss={() => setOpen(false)}
+        className="fusion-ratio-popup fusion-ratio-popup--defaults nodrag nopan nowheel" onPointerDown={event => event.stopPropagation()}>{contents}</SettingPopup>
+      : createPortal(<div {...popupProps} ref={menu} popover="manual" className="lc-select-popup fusion-ratio-popup nodrag nopan nowheel" data-select-popup data-overlay
+        data-phase={shown.phase} inert={shown.phase === 'exit' || disabled} onPointerDown={event => event.stopPropagation()}>{contents}</div>, portalContainer ?? document.body))}
   </div>;
 }

@@ -6,6 +6,8 @@ import { ImageSplitEditor } from '../../components/ImageSplitEditor';
 import type { SplitGrid, SplitResult } from '../../image-split';
 import { prepareImageSplitResults } from '../image-split';
 import { useInputMemory } from '../useInputMemory';
+import { createQuickGenerationPlaceholder, quickGenerationDraftKey, SEAMLESS_PATTERN_OUTPUT_COUNT, type QuickGenerationKind } from '../quick-generation';
+import { getPatternStyle, patternDemoPreview } from '../pattern-styles';
 import { useEventCallback } from '../useEventCallback';
 import { readDemoState, writeDemoState, restoreDemoUrls, rememberDemoAsset, deleteDemoAsset } from '../demo-storage';
 import { retryRecordTarget } from '../retry-record';
@@ -29,7 +31,7 @@ import { ElementMenu } from './ElementMenu';
 import { FullImageViewer, type FullImageViewerImage } from './FullImageViewer';
 import { ImageContextMenu } from './ImageContextMenu';
 import { ShortcutsPanel } from './ShortcutsPanel';
-import { QuickEditComposer, createQuickEditDraft, type QuickEditDraft, type CanvasEditTool } from './QuickEditComposer';
+import { QuickEditComposer, createQuickEditDraft, createSeamlessPatternDraft, type QuickEditDraft, type CanvasEditTool } from './QuickEditComposer';
 import { PrintVariationDock } from './PrintVariationDock';
 import type { PrintVariationDraft } from './PrintVariationPanel';
 import { StrokeColorPicker } from './StrokeColorPicker';
@@ -114,7 +116,7 @@ function ImageProperties({ board, onReplace, onAction, rotationLocked, onNotify 
   if (!item) return <div className="properties-empty properties-empty--unselected"><img src="/assets/design-workbench/properties-empty-selection.png" alt="" width={120} height={120} /><p>{t("请先选择图层")}</p></div>;
   const displayName = item.shape ? t(item.name) : item.generating ? t('生成中') : item.generationFailed ? t('生成失败') : canvasMediaDisplayName(item.name);
   const update = (patch: Partial<CanvasImage>) => board.updateSelected(patch, false);
-  const field = (label: string, key: 'x' | 'y' | 'width' | 'height', prefix: string) => <NumberField label={label} prefix={prefix} value={item[key]} min={key === 'width' || key === 'height' ? 1 : undefined} begin={board.beginEdit} change={n => update({ [key]: n })} />;
+  const field = (label: string, key: 'x' | 'y' | 'width' | 'height', prefix: string) => <NumberField label={label} prefix={prefix} value={item[key]} min={key === 'width' || key === 'height' ? 1 : undefined} disabled={!!item.quickGenerationDraft && (key === 'width' || key === 'height')} begin={board.beginEdit} change={n => update({ [key]: n })} />;
   return <div className="image-properties" key={item.id}>
     <div className="property-title"><h2 title={displayName}>{displayName}</h2>{!item.shape && <Button icon="prop-imgLeftIcon" onClick={onReplace}>{t("替换图片")}</Button>}</div>
     {!item.shape && <div className="property-actions">{[['prop-imgNameInpaint', t("局部编辑")], ['prop-imgNameConvertTo3DTile', t("转3D平铺")], ['prop-imgNameImageEdit', t("图片编辑")]].map(([icon, label]) => <button key={label} onClick={() => onAction(label)}><Icon name={icon} size={16} /><span>{label}</span></button>)}</div>}
@@ -158,7 +160,7 @@ export function Workbench({ board, open, onOpenChange, phase, onUpload, onReplac
   // canvas ID, not the URL: separate instances of the same image stay distinct.
   const provisionalAttachments = useMemo(() => board.selectedIds.flatMap<ComposerAttachment>(id => {
     const item = canvasImagesById.get(id);
-    return item && !item.shape && !item.generating && !item.generationFailed && !pinnedCanvasIds.has(id)
+    return item && !item.shape && !item.generating && !item.generationFailed && !item.quickGenerationDraft && !pinnedCanvasIds.has(id)
       ? [{ id: `canvas:${id}`, canvasImageId: id, name: item.name, kind: 'image', url: item.url, provisional: true }]
       : [];
   }), [board.selectedIds, canvasImagesById, pinnedCanvasIds]);
@@ -450,7 +452,11 @@ export function Workbench({ board, open, onOpenChange, phase, onUpload, onReplac
 
   const closeLocalEdit = () => { setLocalEdit(null); board.setInteractionLocked(false); };
   const [quickEdit, setQuickEdit] = useState<string | null>(null);
-  const shownElementToolbar = usePresence(!localEdit && !quickEdit && board.images.some(image => image.id === board.selected && !image.generating && !image.generationFailed) ? board.selected : null);
+  const quickGenerationImage = !localEdit ? board.images.find(image => image.id === board.selected && image.quickGenerationDraft) : undefined;
+  const quickGeneration = quickGenerationImage?.id ?? null;
+  const shownQuickGeneration = usePresence(quickGeneration);
+  const shownQuickGenerationImage = board.images.find(image => image.id === shownQuickGeneration.value && image.quickGenerationDraft);
+  const shownElementToolbar = usePresence(!localEdit && !quickEdit && board.images.some(image => image.id === board.selected && !image.generating && !image.generationFailed && !image.quickGenerationDraft) ? board.selected : null);
   useEffect(() => {
     const toolbar = toolbarRef.current;
     if (!toolbar) return;
@@ -459,16 +465,25 @@ export function Workbench({ board, open, onOpenChange, phase, onUpload, onReplac
     return () => observer.disconnect();
   }, [board.selected, shownElementToolbar.value, shownElementToolbar.phase, locale]);
   useLayoutEffect(() => {
-    board.setQuickEditing(quickEdit);
+    board.setQuickEditing(quickEdit ?? quickGeneration);
     return () => board.setQuickEditing(null);
-  }, [quickEdit, board.setQuickEditing]);
+  }, [quickEdit, quickGeneration, board.setQuickEditing]);
   useEffect(() => { setQuickEdit(null); }, [board.blankClickVersion]);
   useLayoutEffect(() => {
     board.setIsolatedImageId(localEdit);
     return () => board.setIsolatedImageId(null);
   }, [localEdit, board.setIsolatedImageId]);
   // R02 persists changed inputs silently; exit and submit also retry any pending save.
-  const inputMemory = useInputMemory(localEdit ? `${localEditTool}:${localEdit}` : quickEdit ? `quick:${quickEdit}` : null);
+  const inputMemory = useInputMemory(localEdit ? `${localEditTool}:${localEdit}` : quickGenerationImage ? quickGenerationDraftKey(quickGenerationImage) : quickEdit ? `quick:${quickEdit}` : null);
+  const addQuickGeneration = (point: { x: number; y: number }, kind: QuickGenerationKind = 'image') => {
+    if (board.locked || !board.restored) return;
+    const draft = kind === 'seamless-pattern' ? createSeamlessPatternDraft() : createQuickEditDraft('design-quick');
+    const [placeholder] = board.addImages([createQuickGenerationPlaceholder(t(kind === 'seamless-pattern' ? '文生四方连续' : '快捷生图'), draft.ratio, kind)], { point, focus: false });
+    if (!placeholder) return;
+    inputMemory.update(quickGenerationDraftKey(placeholder), draft);
+    board.setMode('select');
+    setQuickEdit(null); setMenu(null); onOpenChange(false);
+  };
   const generationTimers = useRef(new Set<ReturnType<typeof setTimeout>>());
   const activeAgentBatches = useRef(new Set<string>());
   const retryingResults = useRef(new Set<string>());
@@ -587,12 +602,17 @@ export function Workbench({ board, open, onOpenChange, phase, onUpload, onReplac
     inputMemory.flush();
     const source = board.images.find(item => item.id === sourceId);
     if (!source || generatingSources.current.has(sourceId)) return;
+    const quickGenerate = !!source.quickGenerationDraft;
+    const seamlessPattern = quickGenerate && source.quickGenerationKind === 'seamless-pattern';
+    const pattern = seamlessPattern ? getPatternStyle(draft.patternStyle) : undefined;
+    if (seamlessPattern) draft = { ...draft, references: [], ratio: '1:1', resolution: '2K', count: String(SEAMLESS_PATTERN_OUTPUT_COUNT), patternStyle: pattern?.id };
     const count = Math.min(4, Math.max(1, Number(draft.count) || 1));
     const id = crypto.randomUUID();
-    const settings = { ratio: draft.ratio, resolution: draft.resolution, sourceSize: { width: source.image.naturalWidth, height: source.image.naturalHeight }, count };
-    const sourceIds = [sourceId, ...draft.references.flatMap(reference => board.images.some(item => item.id === reference.id) ? [reference.id] : [])];
+    const settings: DemoOutput = { ratio: draft.ratio, resolution: draft.resolution, sourceSize: quickGenerate ? { width: 1, height: 1 } : { width: source.image.naturalWidth, height: source.image.naturalHeight }, count, fixtureUrl: seamlessPattern ? patternDemoPreview(pattern?.id) : undefined };
+    const sourceIds = [...(quickGenerate ? [] : [sourceId]), ...draft.references.flatMap(reference => board.images.some(item => item.id === reference.id && !item.quickGenerationDraft) ? [reference.id] : [])];
     if (independent) closeLocalEdit();
-    const placeholders = board.beginGeneration(sourceId, count, { name: independent ? localEditTool : '快捷编辑', taskRecordId: id, sourceIds, outputSize: demoOutputSize(settings), focus: !independent });
+    const featureName = seamlessPattern ? '文生四方连续' : quickGenerate ? '快捷生图' : independent ? localEditTool : '快捷编辑';
+    const placeholders = board.beginGeneration(sourceId, count, { name: featureName, taskRecordId: id, sourceIds, outputSize: demoOutputSize(settings), focus: !independent });
     if (!placeholders.length) return;
     if (independent) setPendingToolFocus(placeholders.map(item => item.taskResultId!));
     generatingSources.current.add(sourceId);
@@ -600,7 +620,7 @@ export function Workbench({ board, open, onOpenChange, phase, onUpload, onReplac
     const time = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
     const isPrint = independent && localEditTool === '印花上身';
     const supportsPrompt = !isPrint;
-    setGenerationRecords(previous => [{ id, replayable: true, sourceId, sourceIds, title: independent ? `款式 - ${localEditTool}` : '快捷编辑', time, supportsPrompt, printMode: isPrint ? (draft.printMode ?? 'position') : undefined, prompt: supportsPrompt ? (draft.value.trim() || undefined) : undefined, generating: true, count, resultHeight: 92 * placeholders[0].height / placeholders[0].width, ratio: draft.ratio, resolution: draft.resolution, tags: [{ label: '服装图', image: source.url }, ...draft.references.map(ref => ({ label: independent && localEditTool === 'AI试衣' ? '模特图' : independent && localEditTool === '印花上身' ? '印花图' : '参考图', image: ref.url })), ...(isPrint ? [{ label: draft.printMode === 'repeat' ? '满印' : '指定位置' }] : [])], images: placeholders.map(item => ({ id: item.id, url: item.url, height: 92 * item.height / item.width, status: 'generating' })) }, ...previous]);
+    setGenerationRecords(previous => [{ id, replayable: true, sourceId: quickGenerate ? undefined : sourceId, sourceIds, sourceSize: quickGenerate ? settings.sourceSize : undefined, title: independent ? `款式 - ${localEditTool}` : featureName, patternStyle: pattern?.id, time, supportsPrompt, printMode: isPrint ? (draft.printMode ?? 'position') : undefined, prompt: supportsPrompt ? (draft.value.trim() || undefined) : undefined, generating: true, count, resultHeight: 92 * placeholders[0].height / placeholders[0].width, ratio: draft.ratio, resolution: draft.resolution, tags: [...(pattern ? [{ label: pattern.name }] : []), ...(quickGenerate ? [] : [{ label: '服装图', image: source.url }]), ...draft.references.map(ref => ({ label: independent && localEditTool === 'AI试衣' ? '模特图' : independent && localEditTool === '印花上身' ? '印花图' : '参考图', image: ref.url })), ...(isPrint ? [{ label: draft.printMode === 'repeat' ? '满印' : '指定位置' }] : [])], images: placeholders.map(item => ({ id: item.id, url: item.url, height: 92 * item.height / item.width, status: 'generating' })) }, ...previous]);
     setQuickEdit(null);
     // C01 places the batch below all current canvas elements before rendering.
     // Decode in parallel with the demo delay, so loading starts immediately and lasts 3s.
@@ -656,7 +676,7 @@ export function Workbench({ board, open, onOpenChange, phase, onUpload, onReplac
         ? renderTextEdit(record.textEdit, record.prompt ?? '').then(url => prepareMainImage({ id: result.id!, url, name: t(record.title) }))
         : record.demoOutputUrls?.length
         ? prepareMainImage({ id: result.id!, url: result.url, name: placeholder.name })
-        : prepareDemoResults({ count: 1, startIndex: placeholder.generationIndex ?? index, ratio: record.ratio, resolution: record.resolution, sourceSize: placeholder, outputSize: { width: placeholder.width, height: placeholder.height } }).then(assets => ({ ...assets[0], name: placeholder.name }));
+        : prepareDemoResults({ fixtureUrl: record.title === '文生四方连续' ? patternDemoPreview(record.patternStyle) : undefined, count: 1, startIndex: placeholder.generationIndex ?? index, ratio: record.ratio, resolution: record.resolution, sourceSize: placeholder, outputSize: { width: placeholder.width, height: placeholder.height } }).then(assets => ({ ...assets[0], name: placeholder.name }));
       const [loaded] = await Promise.all([retryOutput, delay]);
       if (generationMounted.current) {
         board.finishGeneration([placeholder.id], [loaded]);
@@ -692,9 +712,9 @@ export function Workbench({ board, open, onOpenChange, phase, onUpload, onReplac
     }
     const source = board.images.find(image => image.id === record.sourceId);
     const id = crypto.randomUUID();
-    const count = record.count ?? Math.max(1, record.images.length);
-    let sourceSize: { width: number; height: number } | undefined;
-    if (!source) {
+    const count = record.title === '文生四方连续' ? SEAMLESS_PATTERN_OUTPUT_COUNT : record.count ?? Math.max(1, record.images.length);
+    let sourceSize = record.sourceSize;
+    if (!source && !sourceSize) {
       const inputUrl = record.tags.find(tag => tag.image)?.image;
       if (inputUrl) {
         try {
@@ -704,7 +724,7 @@ export function Workbench({ board, open, onOpenChange, phase, onUpload, onReplac
       }
       if (!generationMounted.current) return;
     }
-    const settings: DemoOutput = { ratio: record.ratio, resolution: record.resolution, sourceSize: source ? { width: source.image.naturalWidth, height: source.image.naturalHeight } : sourceSize ?? { width: 2, height: 3 }, count };
+    const settings: DemoOutput = { fixtureUrl: record.title === '文生四方连续' ? patternDemoPreview(record.patternStyle) : undefined, ratio: record.ratio, resolution: record.resolution, sourceSize: source ? { width: source.image.naturalWidth, height: source.image.naturalHeight } : sourceSize ?? { width: 2, height: 3 }, count };
     let fixedOutputs: Omit<CanvasImage, 'x' | 'y'>[] | undefined;
     if (record.demoOutputUrls?.length) {
       const outputUrls = record.demoOutputUrls;
@@ -784,7 +804,7 @@ export function Workbench({ board, open, onOpenChange, phase, onUpload, onReplac
         const demoUrl = record.demoOutputUrls?.[record.images.indexOf(result) % record.demoOutputUrls.length];
         const recoveredAssets = record.textEdit
           ? renderTextEdit(record.textEdit, record.prompt ?? '').then(url => prepareMainImage({ id: url, url, name: record.title })).then(asset => [asset])
-          : demoUrl ? prepareMainImage({ id: demoUrl, url: demoUrl, name: record.title }).then(asset => [asset]) : prepareDemoResults({ ratio: record.ratio, resolution: record.resolution, sourceSize: tile, outputSize: { width: tile.width, height: tile.height }, startIndex: tile.generationIndex ?? record.images.indexOf(result), count: 1 });
+          : demoUrl ? prepareMainImage({ id: demoUrl, url: demoUrl, name: record.title }).then(asset => [asset]) : prepareDemoResults({ fixtureUrl: record.title === '文生四方连续' ? patternDemoPreview(record.patternStyle) : undefined, ratio: record.ratio, resolution: record.resolution, sourceSize: tile, outputSize: { width: tile.width, height: tile.height }, startIndex: tile.generationIndex ?? record.images.indexOf(result), count: 1 });
         void recoveredAssets.then(assets => {
           if (!generationMounted.current) return;
           const loaded = record.canvasEntry === 'agent' ? { ...assets[0], name: tile.name } : assets[0];
@@ -798,7 +818,7 @@ export function Workbench({ board, open, onOpenChange, phase, onUpload, onReplac
     }
   }, [recordsRestored, board.restored]);
   const quickEditVisible = usePresence(quickEdit === board.selected ? quickEdit : null);
-  const rotationLocked = !!localEdit || !!quickEdit;
+  const rotationLocked = !!localEdit || !!quickEdit || !!quickGeneration;
   useEffect(() => { setQuickEdit(null); }, [board.selected]);
   const [preview, setPreview] = useState<FullImageViewerImage | null>(null);
   const shownPanel = usePresence(open ? true : null);
@@ -848,7 +868,7 @@ export function Workbench({ board, open, onOpenChange, phase, onUpload, onReplac
   const action = (text: string) => { setTab('agent'); onOpenChange(true); setPrompt(text); setMenu(null); requestAnimationFrame(() => textarea.current?.focus()); };
   const toggleMenu = (name: string) => setMenu(menu === name ? null : name);
   const startTransform = (e: ReactPointerEvent<HTMLButtonElement>, handle: string) => {
-    if (!selected || (handle === 'rotate' && rotationLocked)) return; e.preventDefault(); e.stopPropagation(); board.beginEdit(); e.currentTarget.setPointerCapture(e.pointerId);
+    if (!selected || selected.quickGenerationDraft || (handle === 'rotate' && rotationLocked)) return; e.preventDefault(); e.stopPropagation(); board.beginEdit(); e.currentTarget.setPointerCapture(e.pointerId);
     if (handle === 'rotate') e.currentTarget.dataset.rotating = 'true';
     const rect = board.canvasRef.current!.getBoundingClientRect();
     const cx = rect.left + (selected.x + selected.width / 2) * board.camera.zoom + board.camera.x, cy = rect.top + (selected.y + selected.height / 2) * board.camera.zoom + board.camera.y;
@@ -926,7 +946,7 @@ export function Workbench({ board, open, onOpenChange, phase, onUpload, onReplac
     textarea.current?.focus();
   });
   const elementAction = (label: string, entry: string) => {
-    if (((label === '款式' && ['局部修改', '印花上身'].includes(entry)) || (label === '印花' && entry === '印花裂变')) && selected) {
+    if (((label === '款式' && ['局部修改', '印花上身'].includes(entry)) || (label === '印花' && entry === '印花裂变')) && selected && !selected.quickGenerationDraft) {
       onOpenChange(false);
       setMenu(null); setQuickEdit(null);
       if (leftTab === 'layers') setLeftTab('history');
@@ -1004,7 +1024,7 @@ export function Workbench({ board, open, onOpenChange, phase, onUpload, onReplac
     </div>
     {selected && !board.marquee && <>
       <div className="element-selection" style={{ left: selected.x * board.camera.zoom + board.camera.x, top: selected.y * board.camera.zoom + board.camera.y, width: selected.width * board.camera.zoom, height: selected.height * board.camera.zoom, transform: `rotate(${selected.rotation ?? 0}deg)` }}>
-        {!board.shapeTool && ['tl', 't', 'tr', 'l', 'r', 'bl', 'b', 'br', ...(quickEdit ? [] : ['rotate'])].map(handle => localEdit ? <span key={handle} className={`selection-handle handle-${handle}`} aria-hidden="true">{handle === 'rotate' && <Icon name="canvas-imgIcon0201" size={16} />}</span> : <button key={handle} data-canvas-ui className={`selection-handle handle-${handle}`} aria-label={handle === 'rotate' ? t("旋转图片") : t("调整图片尺寸")} onPointerDown={e => startTransform(e, handle)} onPointerMove={moveTransform} onPointerUp={e => { transform.current = null; delete e.currentTarget.dataset.rotating; }} onPointerCancel={e => { transform.current = null; delete e.currentTarget.dataset.rotating; }} onLostPointerCapture={e => { transform.current = null; delete e.currentTarget.dataset.rotating; }}>{handle === 'rotate' && <Icon name="canvas-imgIcon0201" size={16} />}</button>)}
+        {!board.shapeTool && !selected.quickGenerationDraft && ['tl', 't', 'tr', 'l', 'r', 'bl', 'b', 'br', ...(quickEdit ? [] : ['rotate'])].map(handle => localEdit ? <span key={handle} className={`selection-handle handle-${handle}`} aria-hidden="true">{handle === 'rotate' && <Icon name="canvas-imgIcon0201" size={16} />}</span> : <button key={handle} data-canvas-ui className={`selection-handle handle-${handle}`} aria-label={handle === 'rotate' ? t("旋转图片") : t("调整图片尺寸")} onPointerDown={e => startTransform(e, handle)} onPointerMove={moveTransform} onPointerUp={e => { transform.current = null; delete e.currentTarget.dataset.rotating; }} onPointerCancel={e => { transform.current = null; delete e.currentTarget.dataset.rotating; }} onLostPointerCapture={e => { transform.current = null; delete e.currentTarget.dataset.rotating; }}>{handle === 'rotate' && <Icon name="canvas-imgIcon0201" size={16} />}</button>)}
       </div>
       {!selected.shape && shownElementToolbar.value === selected.id && <div ref={toolbarRef} className="element-toolbar wb-surface" data-canvas-ui data-phase={shownElementToolbar.phase} inert={shownElementToolbar.phase === 'exit'} role="toolbar" aria-label={t("元素工具栏")} style={canvasToolbarPosition(imageBounds(selected), board.camera, board.size, toolbarSize, open ? 432 : 16, IMAGE_FILENAME_TOP_SPACE)}>
         <Button icon="canvas-imgIconBusinessAi1" aria-expanded={quickEdit === selected.id} onClick={() => { if (quickEdit !== selected.id) onOpenChange(false); setQuickEdit(quickEdit === selected.id ? null : selected.id); setMenu(null); }}>{t("快捷编辑")}</Button><Divider vertical />
@@ -1087,10 +1107,14 @@ export function Workbench({ board, open, onOpenChange, phase, onUpload, onReplac
     {shownAgentImagePicker.value && createPortal(<div onDragEnter={event => event.stopPropagation()} onDragOver={event => event.stopPropagation()} onDragLeave={event => event.stopPropagation()} onDrop={event => event.stopPropagation()}>
       <AssetPicker locale={locale} phase={shownAgentImagePicker.phase} uploads={uploads} onUpload={onRememberUpload} onConfirm={image => confirmAgentImages([image])} onConfirmBatch={confirmAgentImages} onClose={() => setAgentImagePickerOpen(false)} />
     </div>, document.body)}
+    {!localEdit && shownQuickGenerationImage && <QuickEditComposer quickGenerate onNotify={onNotify} key={quickGenerationDraftKey(shownQuickGenerationImage)}
+      draft={inputMemory.drafts[quickGenerationDraftKey(shownQuickGenerationImage)] ?? (shownQuickGenerationImage.quickGenerationKind === 'seamless-pattern' ? createSeamlessPatternDraft() : createQuickEditDraft('design-quick'))}
+      onDraftChange={update => inputMemory.update(quickGenerationDraftKey(shownQuickGenerationImage), update)} uploads={uploads} onUpload={onRememberUpload} board={board} image={shownQuickGenerationImage}
+      phase={shownQuickGeneration.phase} onClose={() => board.setSelected(null)} generating={generatingSources.current.has(shownQuickGenerationImage.id)} onSubmit={draft => { void generateQuickEdit(draft, shownQuickGenerationImage.id); }} />}
     {!localEdit && quickEditVisible.value && board.images.find(item => item.id === quickEditVisible.value) && <QuickEditComposer onNotify={onNotify} key={quickEditVisible.value} draft={inputMemory.drafts[`quick:${quickEditVisible.value}`] ?? createQuickEditDraft()} onDraftChange={update => {
       inputMemory.update(`quick:${quickEditVisible.value}`, update);
     }} uploads={uploads} onUpload={onRememberUpload} board={board} image={board.images.find(item => item.id === quickEditVisible.value)!} phase={quickEditVisible.phase} onClose={() => setQuickEdit(null)} generating={generatingSources.current.has(quickEditVisible.value)} onSubmit={draft => { void generateQuickEdit(draft, quickEditVisible.value!); }} />}
-    {localEdit && selected && localEditTool !== '印花裂变' && <QuickEditComposer onNotify={onNotify} key={`local-${localEditTool}-${localEdit}`} localEdit tool={localEditTool} onAdjustPrint={draft => setPrintPlacement({ source: selected, draft })} draft={inputMemory.drafts[`${localEditTool}:${localEdit}`] ?? createQuickEditDraft()} onDraftChange={update => {
+    {localEdit && selected && localEditTool !== '印花裂变' && <QuickEditComposer onNotify={onNotify} key={`local-${localEditTool}-${localEdit}`} localEdit tool={localEditTool} onAdjustPrint={draft => setPrintPlacement({ source: selected, draft })} draft={inputMemory.drafts[`${localEditTool}:${localEdit}`] ?? createQuickEditDraft(localEditTool === '局部修改' ? 'design-local' : undefined)} onDraftChange={update => {
       inputMemory.update(`${localEditTool}:${localEdit}`, update);
     }} uploads={uploads} onUpload={onRememberUpload} board={board} image={selected} phase="enter" onClose={closeLocalEdit} generating={generatingSources.current.has(localEdit)} onSubmit={draft => { void generateQuickEdit(draft, localEdit, true); }} />}
     {shownPrintVariation.value && printVariationSource && <PrintVariationDock key={`print-variation-${shownPrintVariation.value}`} board={board} source={printVariationSource} phase={shownPrintVariation.phase} onClose={closeLocalEdit} onGenerate={draft => generatePrintVariation(printVariationSource, draft)} />}
@@ -1151,7 +1175,7 @@ export function Workbench({ board, open, onOpenChange, phase, onUpload, onReplac
         }
       }
     }} />}
-    <ImageContextMenu board={board} onUpload={onUpload} />
+    <ImageContextMenu board={board} onUpload={onUpload} onQuickGenerate={addQuickGeneration} onPatternGenerate={point => addQuickGeneration(point, 'seamless-pattern')} />
     {shownPreview.value && <FullImageViewer image={shownPreview.value} locale={locale} phase={shownPreview.phase} onClose={() => setPreview(null)} />}
   </>;
 }

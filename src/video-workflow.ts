@@ -1,5 +1,6 @@
 import type { CanvasImage, FusionReference } from './canvas';
 import type { Locale } from './i18n';
+import { resolveGenerationDefaults } from './generation-defaults';
 
 export type VideoFrameReference = FusionReference;
 export type VideoReference = VideoFrameReference & { kind: 'image' | 'video' };
@@ -31,6 +32,12 @@ export function videoWorkflowTitle(mode: VideoWorkflow['mode'], locale: Locale):
   return titles[locale][mode];
 }
 
+// Keep the product's full resolution name in every control; truncate only in CSS.
+export function videoResolutionLabel(resolution: string, locale: Locale): string {
+  if (resolution !== '480p') return resolution;
+  return { 'zh-CN': '样片模式480p', en: 'Preview mode 480p', ja: 'プレビューモード480p' }[locale];
+}
+
 // Figma configuration menus: fast 113:8633, professional 113:8634.
 export const videoGenerationConfig = {
   fast: { nodeId: '113:8633', resolutions: ['768p', '2K'], defaultResolution: '768p', audioOptions: ['auto'], maxDuration: 15 },
@@ -55,8 +62,8 @@ export function videoDurationLimit(mode: VideoWorkflow['generationMode']) {
 
 export function clampVideoDuration(duration: string, mode: VideoWorkflow['generationMode']) {
   const seconds = Number.parseInt(duration, 10);
-  const stepped = Number.isFinite(seconds) ? Math.round(seconds / 5) * 5 : 5;
-  return `${Math.max(5, Math.min(videoDurationLimit(mode), stepped))}s`;
+  const stepped = Number.isFinite(seconds) ? Math.round(seconds) : 5;
+  return `${Math.max(1, Math.min(videoDurationLimit(mode), stepped))}s`;
 }
 
 // Apply mode changes atomically so undo restores the complete configuration.
@@ -134,9 +141,13 @@ export function reorderVideoReferences(node: VideoWorkflow, kind: VideoReference
 
 export function createVideoWorkflow(x: number, y: number, source?: CanvasImage, mode: VideoWorkflow['mode'] = 'frames'): VideoWorkflow {
   const longVideo = mode === 'references';
-  return { id: crypto.randomUUID(), x, y, mode, generationMode: longVideo ? 'professional' : 'fast',
+  const defaults = resolveGenerationDefaults<Pick<VideoWorkflow, 'generationMode' | 'ratio' | 'resolution' | 'duration' | 'audio'>>(`video-${mode}`, {
+    generationMode: longVideo ? 'professional' : 'fast', resolution: videoGenerationConfig[longVideo ? 'professional' : 'fast'].defaultResolution,
+    duration: longVideo ? '30s' : '5s', ratio: 'auto', audio: 'auto',
+  });
+  return normalizeVideoWorkflowSettings({ id: crypto.randomUUID(), x, y, mode, ...defaults,
     main: source ? { id: source.id, sourceImageId: source.id, name: source.name, url: source.url } : undefined,
-    references: [], prompt: '', smartExpand: false, resolution: videoGenerationConfig[longVideo ? 'professional' : 'fast'].defaultResolution, duration: longVideo ? '30s' : '5s', ratio: 'auto', audio: 'auto' };
+    references: [], prompt: '', smartExpand: false });
 }
 
 // Canvas navigation and React Flow share the same geometry for images and nodes.

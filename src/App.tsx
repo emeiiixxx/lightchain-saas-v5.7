@@ -1,4 +1,5 @@
 import { useEventHandlers } from './useEventHandlers';
+import { AccountMenu } from './components/PersonalCenter';
 import { useCanvasPastePoint } from './useCanvasPastePoint';
 import { AiTryOnPage } from './components/AiTryOnPage';
 import { VideoWorkspace } from './components/VideoWorkspace';
@@ -1260,7 +1261,7 @@ export default function App() {
         <button className="purchase-button" onClick={() => setModal('credits')} data-node-id="35:6267">
           <span>{t.credits}</span><Divider vertical /><span className="purchase-cost"><Icon name="imgIconSystem3" size={16} /><span className="purchase-balance">99999</span></span>
         </button>
-        <span className="avatar"><img src={assets.imgImageFill} alt="" width="32" height="32" /></span>
+        <AccountMenu locale={locale} onCredits={() => setModal('credits')} />
       </div>
     </header>
 

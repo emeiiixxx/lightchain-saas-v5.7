@@ -1,4 +1,5 @@
 import type { Locale } from '../i18n';
+import './prompt-detail-cover.css';
 
 const labels: Record<Locale, string> = {
   'zh-CN': '输出结果示例',

@@ -8,7 +8,7 @@ import { Icon as CanvasIcon } from '../../components/ui';
 
 type Board = ReturnType<typeof useCanvas>;
 const coverNewUsedKey = 'lc-v57-design-project-cover-used';
-export function ImageContextMenu({ board, onUpload }: { board: Board; onUpload: (point?: { x: number; y: number }) => void }) {
+export function ImageContextMenu({ board, onUpload, onQuickGenerate, onPatternGenerate }: { board: Board; onUpload: (point?: { x: number; y: number }) => void; onQuickGenerate: (point: { x: number; y: number }) => void; onPatternGenerate: (point: { x: number; y: number }) => void }) {
   const { t, locale } = useLocale();
   const [coverUsed, setCoverUsed] = useState(() => {
     try { return localStorage.getItem(coverNewUsedKey) === '1'; }
@@ -107,12 +107,14 @@ export function ImageContextMenu({ board, onUpload }: { board: Board; onUpload: 
     <CanvasIcon name="canvasPaste" size={20} /><span>{t('粘贴')}</span><kbd>{modifier} + V</kbd>
   </button>;
   if (shown.value.id === null) return <div ref={root} className="image-context-menu" role="menu" tabIndex={-1} aria-label={t('画布菜单')} data-canvas-ui data-workbench-menu data-phase={shown.phase} inert={shown.phase === 'exit'} style={{ left: position.x, top: position.y }} onKeyDown={keys} onContextMenu={event => event.preventDefault()}>
+    <button type="button" role="menuitem" disabled={board.locked || !board.restored} onClick={() => { const point = shown.value?.worldPoint; close(); if (point) onQuickGenerate(point); }}><Icon name="quick-generation-placeholder" size={20} /><span>{t('快捷生图')}</span></button>
+    <button type="button" role="menuitem" disabled={board.locked || !board.restored} onClick={() => { const point = shown.value?.worldPoint; close(); if (point) onPatternGenerate(point); }}><Icon name="menu-41-2583-imgIconBusinessPatternMaterial1" size={20} /><span>{t('文生四方连续')}</span></button>
     <button type="button" role="menuitem" onClick={() => { const point = shown.value?.worldPoint; close(); onUpload(point); }}><Icon name="canvas-imgIconSystem5" size={20} /><span>{t('上传图片')}</span></button>
     {pasteItem}
   </div>;
   const subTrigger = (kind: 'download' | 'order', label: string, icon: string) => <button type="button" role="menuitem" data-sub={kind} aria-haspopup="menu" aria-expanded={submenu === kind} onPointerEnter={() => openSub(kind)} onClick={() => openSub(kind)}><Icon name={icon} size={20} /><span>{t(label)}</span><Icon name="context-img" size={16} /></button>;
   const item = (label: string, icon: string, action: () => void, shortcut?: string) => <button type="button" role="menuitem" onPointerEnter={() => setSubmenu(null)} onFocus={() => setSubmenu(null)} onClick={() => perform(action)}><Icon name={icon} size={20} /><span>{t(label)}</span>{shortcut && <kbd>{shortcut}</kbd>}</button>;
-  const validImage = board.images.some(image => image.id === shown.value?.id && !image.generating && !image.generationFailed);
+  const validImage = board.images.some(image => image.id === shown.value?.id && !image.generating && !image.generationFailed && !image.quickGenerationDraft);
   const canSetCover = validImage && !board.images.find(image => image.id === shown.value?.id)?.shape;
   const isManualCover = board.images.some(image => image.id === shown.value?.id && image.cover);
   const updateProjectCover = () => {

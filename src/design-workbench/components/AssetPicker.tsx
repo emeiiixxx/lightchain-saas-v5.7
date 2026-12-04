@@ -39,7 +39,7 @@ export function AssetPicker({ locale, phase, uploads, onUpload, onConfirm, onCon
     active.current = phase === 'enter';
     return () => { active.current = false; request.current++; };
   }, [phase]);
-  const candidates = source === 'historyUploads' ? [...new Map([...uploads, ...(multiple ? multiDemoAssets : demoAssets)].map(asset => [asset.url, asset])).values()] : [];
+  const candidates = source === 'historyUploads' ? [...new Map([...uploads, ...(multiple ? multiDemoAssets : demoAssets)].filter(asset => !('quickGenerationDraft' in asset && asset.quickGenerationDraft)).map(asset => [asset.url, asset])).values()] : [];
   const visible = candidates.filter(asset => !excludedUrls.includes(asset.url)).filter(asset => asset.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
 
   async function upload(files: FileList | File[]) {

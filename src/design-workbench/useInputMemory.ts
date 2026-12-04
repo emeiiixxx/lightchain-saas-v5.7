@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type SetStateAction } from 'react';
-import { createQuickEditDraft, type QuickEditDraft } from './components/QuickEditComposer';
+import { createQuickEditDraft, createSeamlessPatternDraft, type QuickEditDraft } from './components/QuickEditComposer';
 import { readDemoState, restoreDemoUrls, writeDemoState } from './demo-storage';
 type Drafts = Record<string, QuickEditDraft>;
 
@@ -30,7 +30,7 @@ export function useInputMemory(activeKey: string | null) {
     previousKey.current = activeKey;
   }, [activeKey, flush]);
   const update = useCallback((key: string, value: SetStateAction<QuickEditDraft>) => {
-    const previous = current.current[key] ?? createQuickEditDraft();
+    const previous = current.current[key] ?? (key.startsWith('pattern:') ? createSeamlessPatternDraft() : createQuickEditDraft(key.startsWith('generate:') ? 'design-quick' : key.startsWith('局部修改:') ? 'design-local' : undefined));
     const next = typeof value === 'function' ? value(previous) : value;
     if (JSON.stringify(previous) === JSON.stringify(next)) return;
     current.current = { ...current.current, [key]: next }; dirty.current = true; setDrafts(current.current); flush();

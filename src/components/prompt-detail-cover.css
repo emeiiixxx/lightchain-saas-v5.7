@@ -1,0 +1,2 @@
+.prompt-detail-cover-container { position: relative; align-self: flex-start; flex: none; width: fit-content; max-width: 100%; }
+.prompt-detail-cover-label.prompt-category-badge { position: absolute; right: var(--spacing-xs); bottom: var(--spacing-xs); max-width: calc(100% - 2 * var(--spacing-xs)); background: var(--surface-media-overlay-strong); color: var(--text-on-brand-white); font-weight: 400; pointer-events: none; }

@@ -1,24 +1,29 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { createPortal } from 'react-dom';
 import { usePresence } from '../usePresence';
 import { Icon, type IconName } from './ui';
 import { MenuHoverIndicator } from './MenuHoverIndicator';
+import { useCloseOnAncestorScroll } from './useCloseOnAncestorScroll';
+import { SettingSelectTrigger } from './SettingSelectTrigger';
+import { SettingPopup } from './SettingPopup';
 
 type Props = {
   label: string;
   value: string;
   placeholder?: string;
+  displayValue?: ReactNode;
   icon?: IconName;
   chevron?: ReactNode;
   options: { value: string; label: string }[];
   onChange: (value: string) => void;
   portalContainer?: Element | null;
+  popupBoundary?: Element | null;
+  closeOnAncestorScroll?: boolean;
   disabled?: boolean;
   className?: string;
   popupClassName?: string;
   triggerVariant?: 'secondary-button';
   menuTitle?: string;
-  menuWidth?: number;
+  menuWidth?: number | 'trigger';
   menuMaxHeight?: number;
   placement?: 'top';
   showSelectedCheck?: boolean;
@@ -35,7 +40,7 @@ const ratioIcons: Record<string, IconName> = {
 
 // 5.1 Beta Select 66:194 + DropdownMenuContent 891:4592 + Option 380:2728.
 // The trigger belongs to its node. The menu belongs to the viewport's top layer.
-export function SettingSelect({ label, value, placeholder, icon, chevron, options, onChange, portalContainer, disabled = false, className = '', popupClassName = '', triggerVariant, menuTitle, menuWidth, menuMaxHeight, placement, showSelectedCheck = true, footerActions = [], onOpenChange }: Props) {
+export function SettingSelect({ label, value, placeholder, displayValue, icon, chevron, options, onChange, portalContainer, popupBoundary, closeOnAncestorScroll = false, disabled = false, className = '', popupClassName = '', triggerVariant, menuTitle, menuWidth, menuMaxHeight, placement, showSelectedCheck = true, footerActions = [], onOpenChange }: Props) {
   const isResolutionMenu = icon === 'fusionHd';
   const menuKind = isResolutionMenu ? 'resolution' : icon === 'fusionRatio' ? 'ratio' : undefined;
   const optionIcons = menuKind === 'ratio' ? ratioIcons : isResolutionMenu ? resolutionIcons : undefined;
@@ -56,6 +61,7 @@ export function SettingSelect({ label, value, placeholder, icon, chevron, option
   const keyboardOpen = useRef(false);
   const id = useId();
   const actionCount = footerActions.length;
+  useCloseOnAncestorScroll(open && closeOnAncestorScroll, trigger, menu, () => setOpen(false));
 
   useLayoutEffect(() => { if (disabled) setOpen(false); }, [disabled, setOpen]);
   useEffect(() => () => {
@@ -86,52 +92,11 @@ export function SettingSelect({ label, value, placeholder, icon, chevron, option
   }, [id, setOpen]);
 
   useLayoutEffect(() => {
-    if (!shown.value || !menu.current || !trigger.current) return;
+    if (!shown.value || !open || !keyboardOpen.current || !menu.current) return;
     const popup = menu.current;
-    if (!popup.matches(':popover-open')) popup.showPopover();
-    let frame = 0;
-    // A transformed canvas can move without a scroll or resize event. Track it
-    // every frame, but leave the open popover untouched while its bounds are stable.
-    const lastPixels = { width: NaN, maxHeight: NaN, left: NaN, top: NaN };
-    function setPixels(property: keyof typeof lastPixels, value: number) {
-      if (lastPixels[property] === value) return;
-      lastPixels[property] = value;
-      popup.style[property] = `${value}px`;
-    }
-    const position = () => {
-      const anchor = trigger.current;
-      if (!anchor?.isConnected) { setOpen(false); return; }
-      const rect = anchor.getBoundingClientRect();
-      if (rect.bottom <= 0 || rect.top >= innerHeight || rect.right <= 0 || rect.left >= innerWidth) { setOpen(false); return; }
-      const below = innerHeight - rect.bottom - 12, above = rect.top - 12;
-      const menuSpacing = menuKind ? 4 : 8;
-      const rowCount = options.length + actionCount;
-      const extraItems = Number(!!menuTitle) + Number(actionCount > 0);
-      const desiredHeight = rowCount * 32 + (menuTitle ? 24 : 0) + (actionCount ? 1 : 0)
-        + Math.max(0, rowCount + extraItems - 1) * menuSpacing + menuSpacing * 2 + 2;
-      // Ratio and resolution menus always open downward; overflow scrolls inside.
-      const targetHeight = Math.min(desiredHeight, menuMaxHeight ?? Infinity);
-      const side = placement ?? (menuKind || below >= targetHeight || below >= above ? 'bottom' : 'top');
-      const available = Math.max(32, side === 'bottom' ? below : above);
-      // If even one option and the fixed actions cannot fit beside the trigger,
-      // let the menu overlap the trigger while keeping it inside the viewport.
-      const minMenuHeight = desiredHeight - Math.max(0, options.length - 1) * (32 + menuSpacing);
-      const overlap = menuMaxHeight !== undefined && available < minMenuHeight;
-      if (popup.dataset.side !== side) popup.dataset.side = side;
-      setPixels('width', Math.min(menuWidth ?? Math.max(228, rect.width), innerWidth - 16));
-      setPixels('maxHeight', Math.min(menuMaxHeight ?? Infinity, overlap ? innerHeight - 16 : available));
-      setPixels('left', Math.max(8, Math.min(rect.left, innerWidth - popup.offsetWidth - 8)));
-      const top = side === 'bottom' ? rect.bottom + 4 : rect.top - popup.offsetHeight - 4;
-      setPixels('top', overlap ? Math.max(8, Math.min(top, innerHeight - popup.offsetHeight - 8)) : top);
-      if (open) frame = requestAnimationFrame(position);
-    };
-    position();
-    if (open && keyboardOpen.current) {
-      (popup.querySelector<HTMLButtonElement>('[aria-checked="true"]:not(:disabled)') ?? popup.querySelector<HTMLButtonElement>('[role="menuitemradio"]:not(:disabled), [role="menuitem"]:not(:disabled)'))?.focus();
-      keyboardOpen.current = false;
-    }
-    return () => cancelAnimationFrame(frame);
-  }, [shown.value, open, options.length, menuKind, menuTitle, menuWidth, menuMaxHeight, placement, actionCount, setOpen]);
+    (popup.querySelector<HTMLButtonElement>('[aria-checked="true"]:not(:disabled)') ?? popup.querySelector<HTMLButtonElement>('[role="menuitemradio"]:not(:disabled), [role="menuitem"]:not(:disabled)'))?.focus();
+    keyboardOpen.current = false;
+  }, [shown.value, open]);
 
   function expand(fromKeyboard = false) {
     if (disabled) return;
@@ -146,15 +111,12 @@ export function SettingSelect({ label, value, placeholder, icon, chevron, option
       onClick={() => { onChange(option.value); close(true); }}>{optionIcons?.[option.value] && <Icon name={optionIcons[option.value]} size={16} className="lc-select-option-icon" />}<span className="lc-select-option-label">{option.label}</span>{showSelectedCheck && value === option.value && <Icon name="check" size={16} />}</button>);
 
   return <div className={`fusion-setting ${className}`}>
-    <button ref={trigger} type="button" className={triggerVariant === 'secondary-button' ? 'lc-button lc-button--secondary lc-button--s' : 'lc-setting-select'} data-node-id="66:71" disabled={disabled} aria-label={label} aria-haspopup="menu" aria-controls={id} aria-expanded={open}
-      onClick={event => open ? close(false) : expand(event.detail === 0)}
-      onKeyDown={event => {
-        if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { event.preventDefault(); expand(true); }
-        if (event.key === 'Escape' && open) { event.preventDefault(); event.stopPropagation(); close(false); }
-      }}>
-      {triggerIcon && <Icon name={triggerIcon} size={16} />}<span className="lc-setting-select-value">{options.find(option => option.value === value)?.label ?? placeholder}</span>{chevron ?? <Icon name="imgChevron" size={16} className="lc-setting-select-chevron" />}
-    </button>
-    {shown.value && createPortal(<div ref={menu} popover="manual" className={`lc-select-popup ${popupClassName}`} data-setting-kind={menuKind} data-select-popup data-overlay data-node-id="891:4592" data-phase={shown.phase} inert={shown.phase === 'exit' || disabled} role="menu" tabIndex={-1} id={id} aria-label={label}
+    <SettingSelectTrigger ref={trigger} variant={triggerVariant} disabled={disabled} label={label} aria-haspopup="menu" aria-controls={id}
+      open={open} onOpen={expand} onClose={() => close(false)} icon={triggerIcon} chevron={chevron}
+      value={displayValue ?? options.find(option => option.value === value)?.label ?? placeholder} />
+    {shown.value && <SettingPopup anchor={trigger} popupRef={menu} open={open} phase={shown.phase} disabled={disabled}
+      container={portalContainer} boundary={popupBoundary} width={menuWidth} maxHeight={menuMaxHeight} placement={placement} onDismiss={() => setOpen(false)}
+      className={popupClassName} data-setting-kind={menuKind} data-node-id="891:4592" role="menu" tabIndex={-1} id={id} aria-label={label}
       onKeyDown={event => {
         const buttons = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]:not(:disabled), [role="menuitem"]:not(:disabled)'));
         const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
@@ -169,6 +131,6 @@ export function SettingSelect({ label, value, placeholder, icon, chevron, option
       {footerActions.map(action => <button key={action.label} type="button" role="menuitem" tabIndex={-1} disabled={action.disabled} className="lc-select-option lc-select-menu-action"
         onClick={() => { close(true); action.onClick(); }}>{action.icon && <Icon name={action.icon} size={20} className="lc-select-option-icon" />}<span className="lc-select-option-label">{action.label}</span></button>)}
       <MenuHoverIndicator />
-    </div>, portalContainer ?? document.body)}
+    </SettingPopup>}
   </div>;
 }

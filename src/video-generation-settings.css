@@ -92,6 +92,12 @@
   color: var(--text-primary);
   background: var(--state-hover);
 }
+.video-generation-settings:not(.material-generation-settings) .video-parameter-segments button > span:not(.icon) {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .video-parameter-segments button[aria-checked='true'] {
   color: var(--text-primary);
   background: var(--state-selected-tab-sliding);
@@ -124,7 +130,7 @@
 .video-parameter-segments--ratios button[aria-checked='true'] { border-radius: var(--radius-base); }
 .video-parameter-segments--ratios .icon { flex-shrink: 0; }
 
-/* Figma 551:50583: current value above a Beta Slider with inline range labels. */
+/* Figma 577:51830: current value, inline range labels and a thumb-anchored Tooltip. */
 .video-duration-heading {
   display: flex;
   align-items: center;

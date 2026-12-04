@@ -25,7 +25,7 @@ export function Divider({ vertical = false }: { vertical?: boolean }) {
   return <span aria-hidden="true" className={vertical ? 'divider divider--vertical' : 'divider'} />;
 }
 
-export function Dialog({ title, children, onClose, closeLabel, phase = 'enter', className = '', header, labelledBy, isolateEvents = false }: { title: string; children: ReactNode; onClose: () => void; closeLabel: string; phase?: 'enter' | 'exit'; className?: string; header?: ReactNode | false; labelledBy?: string; isolateEvents?: boolean }) {
+export function Dialog({ title, children, onClose, closeLabel, phase = 'enter', className = '', header, labelledBy, isolateEvents = false, closeOnBackdrop = true, closeOnEscape = true }: { title: string; children: ReactNode; onClose: () => void; closeLabel: string; phase?: 'enter' | 'exit'; className?: string; header?: ReactNode | false; labelledBy?: string; isolateEvents?: boolean; closeOnBackdrop?: boolean; closeOnEscape?: boolean }) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   useEffect(() => {
@@ -34,9 +34,9 @@ export function Dialog({ title, children, onClose, closeLabel, phase = 'enter', 
     dialog?.showModal();
     return () => { dialog?.close(); if (previous?.isConnected && !previous.closest('[hidden], [inert]')) previous.focus(); };
   }, []);
-  return <dialog ref={ref} className={`lc-dialog ${className}`} data-phase={phase} inert={phase === 'exit'} aria-labelledby={labelledBy ?? (header === undefined ? titleId : undefined)} aria-label={!labelledBy && header !== undefined ? title : undefined} onCancel={event => { event.preventDefault(); if (isolateEvents) event.stopPropagation(); onClose(); }}
+  return <dialog ref={ref} className={`lc-dialog ${className}`} data-phase={phase} inert={phase === 'exit'} aria-labelledby={labelledBy ?? (header === undefined ? titleId : undefined)} aria-label={!labelledBy && header !== undefined ? title : undefined} onCancel={event => { event.preventDefault(); if (isolateEvents) event.stopPropagation(); if (closeOnEscape) onClose(); }}
     onKeyDown={event => { if (isolateEvents) event.stopPropagation(); }}
-    onClick={event => { if (isolateEvents) event.stopPropagation(); if (event.target === event.currentTarget) { const r = event.currentTarget.getBoundingClientRect(); if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom) onClose(); } }}>
+    onClick={event => { if (isolateEvents) event.stopPropagation(); if (closeOnBackdrop && event.target === event.currentTarget) { const r = event.currentTarget.getBoundingClientRect(); if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom) onClose(); } }}>
     {header === undefined ? <div className="dialog-header flex items-center justify-between gap-4 mb-6">
       <h2 id={titleId} className="text-base font-medium">{title}</h2>
       <Button onClick={onClose} aria-label={closeLabel} className="!w-8 !p-0"><Icon name="close" size={20} /></Button>

@@ -87,6 +87,9 @@
 /* Verified in the 5.1 Beta library; identical across both themes. */
 [data-theme] { --text-on-brand-black: rgba(17, 24, 23, 1); }
 
+/* Beta Control/fill/black, VariableID:476:3764; identical in Dark and Light. */
+[data-theme] { --control-fill-black: rgb(23.4324325, 26.8783783, 27.5675682); }
+
 /* Badge/Text/Pill, Figma 136:18786: Brand/gradient-chat. */
 [data-theme] {
   --gradient-cyan-300: #61fff4;

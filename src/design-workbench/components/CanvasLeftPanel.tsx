@@ -30,9 +30,11 @@ export type GenerationRecord = {
   agentSettings?: import('../demo-generation').DemoOutput;
   agentStartedCount?: number;
   sourceIds?: string[];
+  sourceSize?: { width: number; height: number };
   textEdit?: TextEditInput;
   /** Local showcase outputs used when replaying a simulated feature. */
   demoOutputUrls?: string[];
+  patternStyle?: string;
   supportsPrompt?: boolean; printMode?: 'position' | 'repeat';
   sourceId?: string; replayable?: boolean; resultRatio?: string; cropPresetId?: string;
   id: string; title: string; time: string; prompt?: string; pending?: boolean; generating?: boolean; failed?: boolean; ratio?: string; resolution?: string;

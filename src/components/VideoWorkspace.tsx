@@ -1,3 +1,4 @@
+import { rememberGenerationParameters } from '../generation-defaults';
 import { useEventHandlers } from '../useEventHandlers';
 import { useCanvasPastePoint } from '../useCanvasPastePoint';
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
@@ -613,6 +614,10 @@ export function VideoWorkspace({ locale, active, onBack }: Props) {
   function updateWorkflow(id: string, patch: Partial<VideoWorkflow>) {
     const previous = current.current, currentNode = previous.workflows.find(node => node.id === id);
     if (!currentNode) return;
+    if (['generationMode', 'ratio', 'resolution', 'duration', 'audio'].some(field => field in patch)) {
+      const next = normalizeVideoWorkflowSettings({ ...currentNode, ...patch });
+      rememberGenerationParameters(`video-${next.mode}`, { generationMode: next.generationMode, ratio: next.ratio, resolution: next.resolution, duration: next.duration, audio: next.audio });
+    }
     commit({ ...previous, workflows: previous.workflows.map(node => {
       if (node.id !== id) return node;
       const next = normalizeVideoWorkflowSettings({ ...node, ...patch });
