@@ -1,5 +1,5 @@
 import { Children, cloneElement, isValidElement, memo, useCallback, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEventHandler, type ReactElement, type ReactNode } from 'react';
-import { BaseEdge, ConnectionMode, getBezierPath, Handle, Position, ReactFlow, ReactFlowProvider, SelectionMode, useUpdateNodeInternals, type Connection, type ConnectionLineComponentProps, type Edge, type EdgeChange, type EdgeProps, type Node, type NodeChange, type NodeProps } from '@xyflow/react';
+import { BaseEdge, ConnectionMode, getBezierPath, Handle, Position, ReactFlow, ReactFlowProvider, SelectionMode, useStore, useUpdateNodeInternals, type Connection, type ConnectionLineComponentProps, type Edge, type EdgeChange, type EdgeProps, type Node, type NodeChange, type NodeProps } from '@xyflow/react';
 import { boundsOf, FUSION_WIDTH, type CanvasImage, type Viewport } from '../canvas';
 import { canConnectCanvasNodes, canvasConnectionSides, type CanvasConnection, type CanvasConnectionInput, type CanvasConnectionNode, type CanvasConnectionNodes } from '../canvas-connections';
 import { magneticDragDelta, type DragSnapContext, type SnapGuides } from '../canvas-snapping';
@@ -9,10 +9,10 @@ import type { Locale } from '../i18n';
 import { CanvasConnectionHandle, type AddConnectionMedia } from './CanvasConnectionHandle';
 import './react-flow-canvas.css';
 
-type ContentProps = { children?: ReactNode; style?: CSSProperties; className?: string; onClick?: MouseEventHandler<HTMLElement>; 'data-canvas-id'?: string; 'data-fusion-id'?: string; image?: CanvasImage; target?: CanvasImage; active?: boolean; zoom?: number; routing?: 'forward' };
+type ContentProps = { children?: ReactNode; style?: CSSProperties; className?: string; onClick?: MouseEventHandler<HTMLElement>; 'data-canvas-id'?: string; 'data-fusion-id'?: string; image?: CanvasImage; target?: CanvasImage; active?: boolean; routing?: 'forward' };
 type ContentNode = Node<{ content: ReactElement<ContentProps>; connectionNode?: CanvasConnectionNode; freeConnections: boolean; connectable: boolean; zoom: number; locale?: Locale; onAddConnectionMedia?: AddConnectionMedia; reconnectHandle?: string | null; reconnectHovered?: boolean }, 'lightchain'>;
-type ConnectionEdge = Edge<{ image: CanvasImage; target: CanvasImage; active: boolean; zoom: number; freeConnections: boolean; right: boolean }, 'lightchain'>;
-type FreeConnectionEdge = Edge<{ zoom: number; active: boolean }, 'lightchain-free'>;
+type ConnectionEdge = Edge<{ image: CanvasImage; target: CanvasImage; active: boolean; freeConnections: boolean; right: boolean }, 'lightchain'>;
+type FreeConnectionEdge = Edge<{ active: boolean }, 'lightchain-free'>;
 type CanvasEdge = ConnectionEdge | FreeConnectionEdge;
 const handles = [Position.Left, Position.Right];
 const freeHandles = [Position.Left, Position.Right];
@@ -60,8 +60,9 @@ function ConnectionStroke({ path, active, zoom, ports, interactive = false }: {
 }
 const LightchainEdge = memo((props: EdgeProps<ConnectionEdge>) => {
   const { data } = props;
+  const zoom = useStore(state => state.transform[2]);
   if (!data) return null;
-  const { image, target, active, zoom, right } = data;
+  const { image, target, active, right } = data;
   const direction = right ? 1 : -1, gap = (active ? 4 : 2) / zoom;
   const sx = image.x + (right ? image.width : 0) + gap * direction, sy = image.y + image.height / 2;
   const tx = target.x + (right ? 0 : target.width) - gap * direction, ty = target.y + target.height / 2;
@@ -76,7 +77,7 @@ const LightchainEdge = memo((props: EdgeProps<ConnectionEdge>) => {
 });
 const LightchainFreeEdge = memo((props: EdgeProps<FreeConnectionEdge>) => {
   const [path] = getBezierPath(props);
-  const zoom = props.data?.zoom ?? 1;
+  const zoom = useStore(state => state.transform[2]);
   return <ConnectionStroke path={path} active={!!props.data?.active} zoom={zoom} ports={props} interactive />;
 });
 const LightchainConnectionLine = (props: ConnectionLineComponentProps<ContentNode>) => {
@@ -133,14 +134,20 @@ function ReactFlowCanvasInstance(props: Props) {
   const reconnectClick = useRef<{ nodeId: string; handleId: string; dragged: boolean } | null>(null);
   const reconnectingId = useRef<string | null>(null);
   const freeConnections = !!props.onConnect;
+  // Free ports use a screen-space offset. Ordinary node geometry is fixed in canvas coordinates.
+  const handleZoom = freeConnections ? props.view.zoom : 1;
   const connectable = freeConnections && !props.hand && !props.referenceMode;
   const shiftClick = useRef(false);
   const setSelection = useCallback((ids: string[]) => {
+    const previous = selectionRef.current;
+    if (ids.length === previous.length && ids.every((id, index) => id === previous[index])) return;
     // React Flow can emit several changes before the controlled props render.
     selectionRef.current = ids;
     latest.current.onSelection(ids);
   }, []);
   const setConnectionSelection = useCallback((ids: string[]) => {
+    const previous = connectionSelectionRef.current;
+    if (ids.length === previous.length && ids.every((id, index) => id === previous[index])) return;
     connectionSelectionRef.current = ids;
     latest.current.onConnectionSelection?.(ids);
   }, []);
@@ -222,17 +229,17 @@ function ReactFlowCanvasInstance(props: Props) {
           sourceHandle: freeConnections ? 'free-right' : `source-${right ? 'right' : 'left'}`,
           targetHandle: freeConnections ? 'free-left' : `target-${right ? 'left' : 'right'}`,
           selectable: false, focusable: false, reconnectable: false, zIndex: p.active ? 4 : -1,
-          data: { image: p.image, target: p.target, active: !!p.active, zoom: props.view.zoom, freeConnections, right } });
+          data: { image: p.image, target: p.target, active: !!p.active, freeConnections, right } });
       } else if (p['data-canvas-id'] || p['data-fusion-id']) {
         const id = p['data-canvas-id'] ?? `${p['data-fusion-id']}:fusion`;
         const style = p.style ?? {};
         const connectionNode = props.connectionNodes?.[id];
         nodes.push({ id, type: 'lightchain', position: { x: Number(style.left), y: Number(style.top) },
           ...flowNodeGeometry(Number(style.width) || FUSION_WIDTH, Number(style.height) || 400,
-            freeConnections ? { sides: canvasConnectionSides(connectionNode), zoom: props.view.zoom } : undefined),
+            freeConnections ? { sides: canvasConnectionSides(connectionNode), zoom: handleZoom } : undefined),
           selected: props.selectedIds.includes(id), zIndex: Number(style.zIndex) || 1,
           data: { content: cloneElement(child, { style: { ...style, left: 0, top: 0, position: 'relative', zIndex: undefined } }),
-            connectionNode, freeConnections, connectable, zoom: props.view.zoom, locale: props.locale, onAddConnectionMedia: props.onAddConnectionMedia,
+            connectionNode, freeConnections, connectable, zoom: handleZoom, locale: props.locale, onAddConnectionMedia: props.onAddConnectionMedia,
             reconnectHandle: reconnectEdge?.source === id ? reconnectEdge.sourceHandle ?? 'free-right' : reconnectEdge?.target === id ? reconnectEdge.targetHandle ?? 'free-left' : undefined,
             reconnectHovered: !!reconnectEdge && reconnectHover?.edgeId === reconnectEdge.id && reconnectEdge[reconnectHover.end] === id } });
       } else visit(p.children);
@@ -246,11 +253,11 @@ function ReactFlowCanvasInstance(props: Props) {
         const active = selected || props.selectedIds.includes(connection.source) || props.selectedIds.includes(connection.target);
         edges.push({ ...connection, sourceHandle: connection.sourceHandle ?? 'free-right', targetHandle: connection.targetHandle ?? 'free-left',
           type: 'lightchain-free', className: 'lc-flow-free-edge', selected, selectable: connectable, focusable: false,
-          reconnectable: reconnectEdge?.id === connection.id, zIndex: active ? 4 : -1, data: { zoom: props.view.zoom, active } });
+          reconnectable: reconnectEdge?.id === connection.id, zIndex: active ? 4 : -1, data: { active } });
       }
     }
     return { nodes, edges };
-  }, [props.children, props.selectedIds, props.view.zoom, props.connections, props.connectionNodes, props.selectedConnectionIds, props.onReconnect, props.locale, props.onAddConnectionMedia, freeConnections, connectable, reconnectHover]);
+  }, [props.children, props.selectedIds, handleZoom, props.connections, props.connectionNodes, props.selectedConnectionIds, props.onReconnect, props.locale, props.onAddConnectionMedia, freeConnections, connectable, reconnectHover]);
   const graphRef = useRef(graph); graphRef.current = graph;
   const isValidConnection = useCallback((connection: Connection | CanvasEdge) => {
     const p = latest.current;

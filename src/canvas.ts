@@ -137,11 +137,11 @@ export function normalizeFusionReferences(items: CanvasImage[], onEditorSplit?: 
   });
 }
 
-export function workflowMainSource(items: CanvasImage[], editor: CanvasImage): CanvasImage | undefined {
+export function workflowMainSource(items: CanvasImage[], editor: CanvasImage, byId?: ReadonlyMap<string, CanvasImage>): CanvasImage | undefined {
   if (isMultiInputWorkflow(editor.fusion)) return undefined;
   const id = editor.editorSourceId ?? (!editor.nodeOnly ? editor.id : undefined);
-  const source = items.find(item => !item.nodeOnly && item.id === id);
-  if (source) return source;
+  const source = byId ? (id === undefined ? undefined : byId.get(id)) : items.find(item => !item.nodeOnly && item.id === id);
+  if (source && !source.nodeOnly) return source;
   const embedded = editor.fusion?.mainImage;
   return embedded ? { ...embedded, x: 0, y: 0,
     width: embedded.width ?? embedded.naturalWidth ?? 360,
@@ -149,15 +149,18 @@ export function workflowMainSource(items: CanvasImage[], editor: CanvasImage): C
 }
 
 // All bound image inputs contribute edges, including directed fusion references.
-export function workflowSources(items: CanvasImage[], editor: CanvasImage): CanvasImage[] {
+export function workflowSources(items: CanvasImage[], editor: CanvasImage, byId?: ReadonlyMap<string, CanvasImage>): CanvasImage[] {
   if (!editor.fusion) return [];
-  const images = new Map(items.filter(item => !item.nodeOnly).map(item => [item.id, item]));
-  const main = workflowMainSource(items, editor);
+  const images = byId ?? new Map(items.map(item => [item.id, item]));
+  const main = workflowMainSource(items, editor, images);
   const ids = new Set<string>(main ? [main.id] : []);
   const references = [...batchMainImages(editor.fusion), ...fusionReferences(editor.fusion),
     ...(editor.fusion.directedPoints ?? []).map(point => point.reference)];
   for (const reference of references) if (reference.sourceImageId) ids.add(reference.sourceImageId);
-  return [...ids].flatMap(id => images.has(id) ? [images.get(id)!] : []);
+  return [...ids].flatMap(id => {
+    const image = images.get(id);
+    return image && !image.nodeOnly ? [image] : [];
+  });
 }
 
 // An editor cannot consume its own downstream output, including indirect outputs.
@@ -396,21 +399,32 @@ export function deleteCanvasSelection(items: CanvasImage[], selected: string[]):
 
 // Selection raises the connected workflow visually without reordering saved data.
 export function relatedCanvasIds(items: CanvasImage[], selected: string[]): Set<string> {
-  const ids = new Set(items.filter(n => selected.includes(n.id) || selected.includes(`${n.id}:fusion`)).map(n => n.id));
+  if (!selected.length) return new Set();
+  const selection = new Set(selected);
+  const ids = new Set(items.filter(n => selection.has(n.id) || selection.has(`${n.id}:fusion`)).map(n => n.id));
+  if (!ids.size) return ids;
+  const byId = new Map(items.map(item => [item.id, item]));
   const visible = new Set(items.filter(n => !n.nodeOnly).map(n => n.id));
-  let changed = true;
-  while (changed) {
-    changed = false;
-    for (const n of items) {
-      // A cutout's direct image source takes precedence over legacy inherited metadata.
-      const cutoutSourceId = visible.has(n.id) ? n.sourceImageId : undefined;
-      const sourceIds = cutoutSourceId ? (visible.has(cutoutSourceId) ? [cutoutSourceId] : [])
-        : n.generatedByEditorId ? (items.some(item => item.id === n.generatedByEditorId && item.fusion) ? [n.generatedByEditorId] : [])
-        : workflowSources(items, n).map(source => source.id);
-      for (const sourceId of sourceIds) {
-        if (ids.has(n.id) === ids.has(sourceId)) continue;
-        ids.add(n.id); ids.add(sourceId); changed = true;
-      }
+  const neighbors = new Map<string, string[]>();
+  const link = (from: string, to: string) => {
+    const adjacent = neighbors.get(from);
+    if (adjacent) adjacent.push(to); else neighbors.set(from, [to]);
+  };
+  for (const n of items) {
+    // A cutout's direct image source takes precedence over legacy inherited metadata.
+    const cutoutSourceId = visible.has(n.id) ? n.sourceImageId : undefined;
+    const sourceIds = cutoutSourceId ? (visible.has(cutoutSourceId) ? [cutoutSourceId] : [])
+      : n.generatedByEditorId ? (byId.get(n.generatedByEditorId)?.fusion ? [n.generatedByEditorId] : [])
+      : workflowSources(items, n, byId).map(source => source.id);
+    for (const sourceId of sourceIds) { link(n.id, sourceId); link(sourceId, n.id); }
+  }
+  // Traverse each connection once instead of rescanning the whole scene for
+  // every level in a connected chain.
+  const queue = [...ids];
+  for (let cursor = 0; cursor < queue.length; cursor++) {
+    for (const id of neighbors.get(queue[cursor]) ?? []) {
+      if (ids.has(id)) continue;
+      ids.add(id); queue.push(id);
     }
   }
   return ids;

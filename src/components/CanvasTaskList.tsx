@@ -15,6 +15,7 @@ export type CanvasTask = {
 };
 // Keep each result's last known name and thumbnail after deletion; live names follow undo/redo.
 export function syncTaskFilenames(tasks: CanvasTask[], images: ReadonlyArray<{ id: string; name: string; url: string; generation?: unknown }>) {
+  if (!tasks.some(task => task.status === 'completed')) return tasks;
   const live = new Map(images.filter(image => !image.generation).map(image => [image.id, {
     id: image.id, name: canvasMediaFilename(image.name, image.url), thumbnailUrl: image.url,
   }]));
@@ -26,7 +27,11 @@ export function syncTaskFilenames(tasks: CanvasTask[], images: ReadonlyArray<{ i
       const file = live.get(id) ?? previous.get(id);
       return file ? [file] : [];
     });
-    if (JSON.stringify(resultFiles) === JSON.stringify(task.resultFiles ?? [])) return task;
+    const savedFiles = task.resultFiles ?? [];
+    if (resultFiles.length === savedFiles.length && resultFiles.every((file, index) => {
+      const saved = savedFiles[index];
+      return file.id === saved.id && file.name === saved.name && file.thumbnailUrl === saved.thumbnailUrl;
+    })) return task;
     changed = true; return { ...task, resultFiles };
   });
   return changed ? next : tasks;

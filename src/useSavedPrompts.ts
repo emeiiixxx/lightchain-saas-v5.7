@@ -1,4 +1,5 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEventHandlers } from './useEventHandlers';
 import { notify } from './components/Toast';
 import type { PromptEntry } from './prompt-types';
 import type { Locale } from './i18n';
@@ -113,7 +114,9 @@ export function useSavedPrompts(onNotify: Notify = notify) {
     }
   };
   const deleteCategory = (category: string): Promise<PromptStoreResult> => deleteCategories([category]);
-  return { entries, store, customCategories, categoryIdentities, createCategory, deleteCategory, deleteCategories, manageCategories };
+  const actions = useEventHandlers({ store, createCategory, deleteCategory, deleteCategories, manageCategories });
+  return useMemo(() => ({ entries, customCategories, categoryIdentities, ...actions }),
+    [entries, customCategories, categoryIdentities, actions]);
 }
 
 // Resolve selection from the previous registry snapshot before the form's

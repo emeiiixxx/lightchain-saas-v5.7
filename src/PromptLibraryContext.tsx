@@ -1,7 +1,8 @@
-import { createContext, useContext, type ReactNode } from 'react';
+import { createContext, useContext, useMemo, type ReactNode } from 'react';
 import type { LibraryImage } from './asset-library';
 import type { Locale } from './i18n';
 import { useSavedPrompts } from './useSavedPrompts';
+import { useEventHandlers } from './useEventHandlers';
 
 type PromptLibraryAssets = {
   uploads: LibraryImage[];
@@ -10,9 +11,12 @@ type PromptLibraryAssets = {
 };
 const PromptLibraryContext = createContext<(PromptLibraryAssets & ReturnType<typeof useSavedPrompts>) | null>(null);
 
-export function PromptLibraryProvider({ children, ...assets }: PromptLibraryAssets & { children: ReactNode }) {
+export function PromptLibraryProvider({ children, uploads, onUpload, locale }: PromptLibraryAssets & { children: ReactNode }) {
   const library = useSavedPrompts();
-  return <PromptLibraryContext.Provider value={{ ...assets, ...library }}>{children}</PromptLibraryContext.Provider>;
+  const actions = useEventHandlers({ onUpload });
+  // Camera updates must not broadcast an unchanged library to every node.
+  const value = useMemo(() => ({ uploads, locale, ...actions, ...library }), [uploads, locale, actions, library]);
+  return <PromptLibraryContext.Provider value={value}>{children}</PromptLibraryContext.Provider>;
 }
 
 export function usePromptLibrary() {

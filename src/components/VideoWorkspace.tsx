@@ -275,6 +275,13 @@ export function VideoWorkspace({ locale, active, onBack }: Props) {
   }, []);
   // Apply the current media sizing rule to an already-open preview as well.
   useEffect(() => { replace(current.current); }, [replace]);
+  const selectFlowNodes = useCallback((selected: string[]) => {
+    const previous = current.current;
+    if (selected.length === previous.selected.length && selected.every((id, index) => id === previous.selected[index])) return;
+    const next = { ...previous, selected };
+    // Selection does not change media, references or layout membership.
+    current.current = next; setSnapshot(next);
+  }, []);
   const saveUndo = useCallback(() => {
     history.current.past = [...history.current.past.slice(-99), current.current];
     history.current.future = [];
@@ -292,8 +299,10 @@ export function VideoWorkspace({ locale, active, onBack }: Props) {
     if (next === current.current) return;
     for (const id of positions.keys()) flowDragPositionIds.current.add(id);
     if (!flowDragRecorded.current) { saveUndo(); flowDragRecorded.current = true; }
-    replace(next);
-  }, [replace, saveUndo]);
+    // Geometry-only updates reuse the already-normalized scene. Reconcile
+    // once when the gesture ends, not for every pointer movement.
+    current.current = next; setSnapshot(next);
+  }, [saveUndo]);
   const finishFlowDrag = useCallback((movedIds?: string[]) => {
     if (!flowDragActive.current) return;
     // Blur or workspace changes may end the gesture before React Flow emits
@@ -339,7 +348,9 @@ export function VideoWorkspace({ locale, active, onBack }: Props) {
     commit({ ...previous, images: previous.images.map(item => item.id === id
       ? { ...item, name, ...(item.video ? { video: { ...item.video, name } } : {}) } : item) });
   };
-  useEffect(() => { setTasks(previous => syncTaskFilenames(previous, snapshot.images)); }, [snapshot.images, tasks]);
+  useEffect(() => {
+    if (!dragging) setTasks(previous => syncTaskFilenames(previous, snapshot.images));
+  }, [snapshot.images, tasks, dragging]);
   function commitFlowAddition(previous: Snapshot, next: Snapshot) {
     commit(centerVideoFlowAddition(previous, next));
   }
@@ -536,9 +547,9 @@ export function VideoWorkspace({ locale, active, onBack }: Props) {
       const command = event.ctrlKey || event.metaKey;
       if (command && !event.shiftKey && !event.altKey && event.key.toLowerCase() === 'd') { event.preventDefault(); duplicateSelected(); }
       else if (command && event.key.toLowerCase() === 'z') { event.preventDefault(); event.shiftKey ? redo() : undo(); }
-      else if (command && event.key.toLowerCase() === 'a') { event.preventDefault(); replace({ ...current.current, selected: sceneItems(current.current).map(image => image.id) }); }
+      else if (command && event.key.toLowerCase() === 'a') { event.preventDefault(); selectFlowNodes(sceneItems(current.current).map(image => image.id)); }
       else if (event.key === 'Delete' || event.key === 'Backspace') { event.preventDefault(); removeSelected(); }
-      else if (event.key === 'Escape') { replace({ ...current.current, selected: [] }); setGuides(null); }
+      else if (event.key === 'Escape') { selectFlowNodes([]); setGuides(null); }
       else if (event.key === '0' && !command) { event.preventDefault(); fit(); }
       else if (!command && event.key.toLowerCase() === 'v') setMode('select');
       else if (!command && event.key.toLowerCase() === 'h') setMode('hand');
@@ -546,7 +557,7 @@ export function VideoWorkspace({ locale, active, onBack }: Props) {
     const blur = () => { finishFlowDrag(); setSpaceDown(false); setDragging(false); setSelecting(false); setGuides(null); };
     window.addEventListener('keydown', keydown); window.addEventListener('blur', blur);
     return () => { window.removeEventListener('keydown', keydown); window.removeEventListener('blur', blur); };
-  }, [active, canvasReference, shownModal.value, shownPreview.value, shownCutout.value, shownWorkflowUpload.value, shownVideoPreview.value, canvasMenu, closeCanvasMenu, duplicateSelected, undo, redo, replace, removeSelected, fit, finishFlowDrag]);
+  }, [active, canvasReference, shownModal.value, shownPreview.value, shownCutout.value, shownWorkflowUpload.value, shownVideoPreview.value, canvasMenu, closeCanvasMenu, duplicateSelected, undo, redo, selectFlowNodes, removeSelected, fit, finishFlowDrag]);
 
   useEffect(() => {
     if (!canvasReference) return;
@@ -758,7 +769,7 @@ export function VideoWorkspace({ locale, active, onBack }: Props) {
     const element = canvas.current;
     const results = taskResults(task);
     if (!activeRef.current || !element || task.status !== 'completed' || !results.length) return;
-    replace({ ...current.current, selected: results.map(result => result.id) });
+    selectFlowNodes(results.map(result => result.id));
     animateView(fitImages(results, element.clientWidth, element.clientHeight));
     element.focus({ preventScroll: true });
   }
@@ -1227,9 +1238,8 @@ export function VideoWorkspace({ locale, active, onBack }: Props) {
   }, [canvasReference, canvasReferenceOptions?.valid, closeCanvasReference]);
 
 
-  const sceneEvents = useEventHandlers({ finishReferenceDimensions, toggleCanvasReference, replace, renameImage, updateWorkflow, chooseWorkflowReference, openWorkflowReference, previewReference, generateVideoDemo, updateMaterialWorkflow, openMaterialReference, generateMaterialDemo, updateUpscaleWorkflow, generateUpscaleDemo });
-  // Panning changes the camera, not scene content. Zoom and business changes
-  // still update node geometry, labels, selection and connection appearance.
+  const sceneEvents = useEventHandlers({ finishReferenceDimensions, toggleCanvasReference, selectFlowNodes, renameImage, updateWorkflow, chooseWorkflowReference, openWorkflowReference, previewReference, generateVideoDemo, updateMaterialWorkflow, openMaterialReference, generateMaterialDemo, updateUpscaleWorkflow, generateUpscaleDemo });
+  // Camera movement leaves node content stable; edges subscribe to zoom separately.
   const sceneContent = useMemo(() => <>
     {snapshot.images.map(image => <div key={image.id} data-image data-canvas-id={image.id} data-node-id={image.video ? '97:6651' : undefined} className={`canvas-image${image.video ? ' canvas-video' : ''}${(canvasReference?.ids ?? snapshot.selected).includes(image.id) ? ' selected' : ''}`} style={{ left: image.x, top: image.y, width: image.width, height: image.height, opacity: canvasReference && !candidateIds.has(image.id) ? 0.35 : undefined }} role="button" tabIndex={canvasReference && !candidateIds.has(image.id) ? -1 : 0} aria-label={`${image.video ? m.video : t.image}: ${canvasMediaDisplayName(image.name)}`} aria-pressed={(canvasReference?.ids ?? snapshot.selected).includes(image.id)} aria-disabled={!!canvasReference && !candidateIds.has(image.id)}
       onPointerDownCapture={event => {
@@ -1241,13 +1251,13 @@ export function VideoWorkspace({ locale, active, onBack }: Props) {
         if (canvasReference || image.generation) return;
         if (!active || reading || !canvas.current || shownModal.value || shownPreview.value || shownCutout.value || shownWorkflowUpload.value || shownVideoPreview.value) return;
         const selected = current.current.selected.includes(image.id) ? current.current.selected.filter(id => current.current.images.some(item => item.id === id)) : [image.id];
-        sceneEvents.replace({ ...current.current, selected });
+        sceneEvents.selectFlowNodes(selected);
         setDragging(false); setSelecting(false); setGuides(null);
         const rect = canvas.current.getBoundingClientRect(), viewport = viewRef.current;
         document.dispatchEvent(new CustomEvent('lc-select-open', { detail: 'canvas-context' }));
         setCanvasMenu({ kind: 'image', imageId: image.id, x: event.clientX, y: event.clientY, worldX: (event.clientX - rect.left - viewport.x) / viewport.zoom, worldY: (event.clientY - rect.top - viewport.y) / viewport.zoom });
       }}
-      onKeyDown={event => { if (event.target === event.currentTarget && (event.key === 'Enter' || canvasReference && event.key === ' ')) { event.preventDefault(); if (canvasReference) { event.stopPropagation(); sceneEvents.toggleCanvasReference(image.id); return; } sceneEvents.replace({ ...current.current, selected: event.shiftKey ? current.current.selected.includes(image.id) ? current.current.selected.filter(id => id !== image.id) : [...current.current.selected, image.id] : [image.id] }); } }}>
+      onKeyDown={event => { if (event.target === event.currentTarget && (event.key === 'Enter' || canvasReference && event.key === ' ')) { event.preventDefault(); if (canvasReference) { event.stopPropagation(); sceneEvents.toggleCanvasReference(image.id); return; } sceneEvents.selectFlowNodes(event.shiftKey ? current.current.selected.includes(image.id) ? current.current.selected.filter(id => id !== image.id) : [...current.current.selected, image.id] : [image.id]); } }}>
       {!image.generation && <CanvasMediaFilename onRename={name => sceneEvents.renameImage(image.id, name)} name={image.name} url={image.video?.url ?? image.url} kind={image.video || ['mp4', 'webm', 'mov', 'm4v'].includes(image.generatedFile?.extension ?? '') ? 'video' : 'image'} />}
       {image.projectCover && isProjectCoverCandidate(image) && <CanvasProjectCoverBadge locale={locale} />}
       {image.generation ? <CanvasGenerationPlaceholder locale={locale} failed={image.generation.status === 'failed'} /> : <>
@@ -1258,38 +1268,38 @@ export function VideoWorkspace({ locale, active, onBack }: Props) {
     </div>)}
     {snapshot.workflows.flatMap(node => videoWorkflowSourceIds(node).map(sourceId => {
       const source = snapshot.images.find(image => image.id === sourceId);
-      return source ? <ImageConnection key={`${source.id}-${node.id}`} image={source} target={videoWorkflowBox(node)} active={snapshot.selected.includes(source.id) || snapshot.selected.includes(node.id)} zoom={view.zoom} /> : null;
+      return source ? <ImageConnection key={`${source.id}-${node.id}`} image={source} target={videoWorkflowBox(node)} active={snapshot.selected.includes(source.id) || snapshot.selected.includes(node.id)} /> : null;
     }))}
     {snapshot.images.map(result => {
       const editor = result.generatedByEditorId ? items.find(item => item.id === result.generatedByEditorId) : undefined;
-      return editor ? <ImageConnection key={`${editor.id}-${result.id}`} image={editor} target={result} active={snapshot.selected.includes(editor.id) || snapshot.selected.includes(result.id)} zoom={view.zoom} /> : null;
+      return editor ? <ImageConnection key={`${editor.id}-${result.id}`} image={editor} target={result} active={snapshot.selected.includes(editor.id) || snapshot.selected.includes(result.id)} /> : null;
     })}
     {snapshot.workflows.map(node => <div key={node.id} data-canvas-id={node.id} inert={!!canvasReference} className="fusion-position video-workflow-position" data-selected={!canvasReference && snapshot.selected.includes(node.id)} style={{ left: node.x, top: node.y, ...videoWorkflowSize(node) }} role="group" tabIndex={0} aria-label={node.mode === 'references' ? v.proFashionVideo : v.fashionVideo}
-      onKeyDown={event => { if (event.target === event.currentTarget && event.key === 'Enter') { event.preventDefault(); sceneEvents.replace({ ...current.current, selected: [node.id] }); } }}>
+      onKeyDown={event => { if (event.target === event.currentTarget && event.key === 'Enter') { event.preventDefault(); sceneEvents.selectFlowNodes([node.id]); } }}>
       <VideoWorkflowNode node={node} locale={locale} onChange={patch => sceneEvents.updateWorkflow(node.id, patch)} onMain={source => sceneEvents.chooseWorkflowReference({ id: node.id, field: 'main', kind: 'image' }, source)}
         onReference={(kind, source) => sceneEvents.openWorkflowReference(node.id, kind, source)} onPreview={reference => void sceneEvents.previewReference(reference)}
         onGenerate={() => sceneEvents.generateVideoDemo(node.id)} />
     </div>)}
     {(snapshot.materialWorkflows ?? []).flatMap(node => materialWorkflowSourceIds(node).map(sourceId => {
       const source = snapshot.images.find(image => image.id === sourceId);
-      return source ? <ImageConnection key={`${source.id}-${node.id}`} image={source} target={materialWorkflowBox(node)} active={snapshot.selected.includes(source.id) || snapshot.selected.includes(node.id)} zoom={view.zoom} /> : null;
+      return source ? <ImageConnection key={`${source.id}-${node.id}`} image={source} target={materialWorkflowBox(node)} active={snapshot.selected.includes(source.id) || snapshot.selected.includes(node.id)} /> : null;
     }))}
     {(snapshot.materialWorkflows ?? []).map(node => <div key={node.id} data-canvas-id={node.id} inert={!!canvasReference} className="fusion-position video-workflow-position material-workflow-position" data-selected={!canvasReference && snapshot.selected.includes(node.id)} style={{ left: node.x, top: node.y, ...materialWorkflowSize(node) }} role="group" tabIndex={0} aria-label={materialWorkflowTitle(node.kind, locale)}
-      onKeyDown={event => { if (event.target === event.currentTarget && event.key === 'Enter') { event.preventDefault(); sceneEvents.replace({ ...current.current, selected: [node.id] }); } }}>
+      onKeyDown={event => { if (event.target === event.currentTarget && event.key === 'Enter') { event.preventDefault(); sceneEvents.selectFlowNodes([node.id]); } }}>
       <MaterialWorkflowNode node={node} locale={locale} onChange={patch => sceneEvents.updateMaterialWorkflow(node.id, patch)} onReference={(field, source) => sceneEvents.openMaterialReference(node.id, field, source)} onPreview={reference => void sceneEvents.previewReference(reference)}
         onGenerate={() => sceneEvents.generateMaterialDemo(node.id)} />
     </div>)}
     {(snapshot.upscaleWorkflows ?? []).flatMap(node => videoUpscaleWorkflowSourceIds(node).map(sourceId => {
       const source = snapshot.images.find(image => image.id === sourceId);
-      return source ? <ImageConnection key={`${source.id}-${node.id}`} image={source} target={videoUpscaleWorkflowBox(node)} active={snapshot.selected.includes(source.id) || snapshot.selected.includes(node.id)} zoom={view.zoom} /> : null;
+      return source ? <ImageConnection key={`${source.id}-${node.id}`} image={source} target={videoUpscaleWorkflowBox(node)} active={snapshot.selected.includes(source.id) || snapshot.selected.includes(node.id)} /> : null;
     }))}
     {(snapshot.upscaleWorkflows ?? []).map(node => <div key={node.id} data-canvas-id={node.id} inert={!!canvasReference} className="fusion-position video-workflow-position video-upscale-position" data-selected={!canvasReference && snapshot.selected.includes(node.id)} style={{ left: node.x, top: node.y, ...videoUpscaleWorkflowSize() }} role="group" tabIndex={0} aria-label={c.upscale}
-      onKeyDown={event => { if (event.target === event.currentTarget && event.key === 'Enter') { event.preventDefault(); sceneEvents.replace({ ...current.current, selected: [node.id] }); } }}>
+      onKeyDown={event => { if (event.target === event.currentTarget && event.key === 'Enter') { event.preventDefault(); sceneEvents.selectFlowNodes([node.id]); } }}>
       <VideoUpscaleWorkflowNode node={node} locale={locale} onChange={patch => sceneEvents.updateUpscaleWorkflow(node.id, patch)}
         onUpload={source => sceneEvents.chooseWorkflowReference({ editor: 'upscale', id: node.id, field: 'video', kind: 'video' }, source)} onPreview={video => setVideoPreview(video)}
         onGenerate={() => sceneEvents.generateUpscaleDemo(node.id)} />
     </div>)}
-  </>, [snapshot, items, canvasReference, candidateIds, effectiveMode, locale, t, v, m, c, view.zoom, active, reading, shownModal.value, shownPreview.value, shownCutout.value, shownWorkflowUpload.value, shownVideoPreview.value, sceneEvents]);
+  </>, [snapshot, items, canvasReference, candidateIds, effectiveMode, locale, t, v, m, c, active, reading, shownModal.value, shownPreview.value, shownCutout.value, shownWorkflowUpload.value, shownVideoPreview.value, sceneEvents]);
 
   return <>
     <main ref={canvas} hidden={!active} inert={!active} tabIndex={-1} lang={locale} className={`canvas video-workspace${items.length ? '' : ' video-workspace--empty'}${spaceDown || mode === 'hand' ? ' is-panning' : ''}${dragging ? ' is-dragging' : ''}`} aria-label={v.title} data-node-id={items.length ? '76:5683' : '64:2057'}
@@ -1332,7 +1342,7 @@ export function VideoWorkspace({ locale, active, onBack }: Props) {
       {active && items.length > 0 && <>
         <ReactFlowCanvas view={view} selectedIds={canvasReference?.ids ?? snapshot.selected} hand={effectiveMode === 'hand'} spacePanControlled referenceMode={!!canvasReference} snap={snapToGrid}
           onPrepareCopyDrag={prepareFlowCopyDrag}
-          onView={setView} onSelection={ids => replace({ ...current.current, selected: ids })}
+          onView={setView} onSelection={selectFlowNodes}
           onPositions={moveFlowNodes} onDragStart={startFlowDrag} onDragEnd={finishFlowDrag}
           onGuides={setGuides} onSelecting={setSelecting}>
         {sceneContent}

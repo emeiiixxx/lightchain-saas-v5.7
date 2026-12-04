@@ -146,7 +146,9 @@ export default function App() {
   useRememberProjectCoverUse(images);
   function setImages(update: CanvasImage[] | ((previous: CanvasImage[]) => CanvasImage[])) {
     commitImages(previous => {
-      const before = withCanvasLayoutGroups(withCanvasOriginOrder(normalizeFusionScene(previous)));
+      // Every committed scene is normalized below; a position-only drag keeps
+      // those bindings and group records intact. Do not normalize it twice.
+      const before = previous;
       const next = normalizeFusionScene(typeof update === 'function' ? update(before) : update);
       return withProjectCoverOrder(withCanvasLayoutGroups(withCanvasOriginOrder(resolveImageTaskSlots(next, imageTasks.current), before), before), previous);
     });
@@ -171,6 +173,9 @@ export default function App() {
   const canvasReferenceCount = canvasReference ? pickerImages(images.find(n => n.id === canvasReference.target)?.fusion, canvasReference.role).length + canvasReference.ids.length : 0;
   const [uploads, setUploads] = useState<LibraryImage[]>([]);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const imagesById = useMemo(() => new Map(images.map(image => [image.id, image])), [images]);
+  const sourcesByEditor = useMemo(() => new Map(images.filter(image => image.fusion)
+    .map(image => [image.id, workflowSources(images, image, imagesById)])), [images, imagesById]);
   const raisedIds = useMemo(() => relatedCanvasIds(images, canvasReference ? canvasReference.ids : selectedIds), [images, selectedIds, canvasReference]);
   const foregroundIds = useMemo(() => {
     const ids = new Set(canvasReference ? canvasReference.ids : selectedIds);
@@ -178,13 +183,13 @@ export default function App() {
     const editors = images.filter(item => item.fusion && selectedIds.includes(`${item.id}:fusion`));
     const editorIds = new Set(editors.map(item => item.id));
     for (const editor of editors) {
-      for (const source of workflowSources(images, editor)) ids.add(source.id);
+      for (const source of sourcesByEditor.get(editor.id) ?? []) ids.add(source.id);
     }
     for (const image of images) {
       if (!image.nodeOnly && !image.sourceImageId && image.generatedByEditorId && editorIds.has(image.generatedByEditorId)) ids.add(image.id);
     }
     return ids;
-  }, [images, selectedIds, canvasReference]);
+  }, [images, selectedIds, canvasReference, sourcesByEditor]);
   const [snapToGrid, setSnapToGrid] = useState(() => localStorage.getItem('lc-v57-flow-grid-snap') !== 'off');
   const [canvasMode, setCanvasMode] = useState<'select' | 'hand'>('select');
   const [snapGuide, setSnapGuide] = useState<SnapGuides | null>(null);
@@ -436,7 +441,9 @@ export default function App() {
       remember(imageRef.current);
       flowDragRecorded.current = true;
     }
-    imageRef.current = next; setImages(next);
+    // Moving existing nodes changes geometry only. Keep reference migration,
+    // task settlement and group reconciliation out of the pointer-move loop.
+    imageRef.current = next; commitImages(next);
   }, [remember]);
   const startFlowDrag = useCallback(() => {
     flowDragRecorded.current = false; flowDragging.current = true; setDragging(true);
@@ -490,7 +497,9 @@ export default function App() {
     const next = previous.map(item => item.id === id ? { ...item, name } : item);
     imageRef.current = next; setImages(next);
   };
-  useEffect(() => { setTasks(previous => syncTaskFilenames(previous, images)); }, [images, tasks]);
+  useEffect(() => {
+    if (!dragging) setTasks(previous => syncTaskFilenames(previous, images));
+  }, [images, tasks, dragging]);
 
   const duplicateSelected = useCallback(() => {
     const items = copyCanvasSelection(imageRef.current, selectedRef.current);
@@ -669,7 +678,9 @@ export default function App() {
     uploadEpoch.current++; uploadPoint.current = point;
     setReading(false); setMenu(null); setModal('upload');
   }
-  function rememberUpload(image: LibraryImage) { ownedUrls.current.add(image.url); setUploads(previous => [image, ...previous]); }
+  const rememberUpload = useCallback((image: LibraryImage) => {
+    ownedUrls.current.add(image.url); setUploads(previous => [image, ...previous]);
+  }, []);
   async function loadFiles(files: FileList | File[]) {
     if (!files.length || reading) return;
     if (files.length > 20) { announce(t.batchImageLimit); return; }
@@ -1148,17 +1159,16 @@ export default function App() {
     });
   }
   const sceneEvents = useEventHandlers({ finishReferenceDimensions, toggleCanvasReference, selectReferenceImage, renameImage, updateFusion, openImagePicker, openReferenceGuide, generateDemo, announce });
-  // Panning changes the camera, not scene content. Zoom and business changes
-  // still update node geometry, labels, selection and connection appearance.
+  // Keep node content stable while the camera pans or zooms.
   const sceneContent = useMemo(() => <>
     {images.filter(result => !result.nodeOnly && !result.sourceImageId && result.generatedByEditorId).map(result => {
-      const editor = images.find(item => item.id === result.generatedByEditorId && item.fusion);
-      if (!editor) return null;
-      return <ImageConnection routing="forward" zoom={view.zoom} key={`generation:${result.id}`} image={{...editor, ...fusionPosition(editor), id:`${editor.id}:fusion`, width:workflowWidth(editor.fusion), height:renderedWorkflowHeight(editor)}} target={result} active={selectedIds.includes(result.id) || selectedIds.includes(`${editor.id}:fusion`) || workflowSources(images, editor).some(source => selectedIds.includes(source.id))} />;
+      const editor = imagesById.get(result.generatedByEditorId!);
+      if (!editor?.fusion) return null;
+      return <ImageConnection routing="forward" key={`generation:${result.id}`} image={{...editor, ...fusionPosition(editor), id:`${editor.id}:fusion`, width:workflowWidth(editor.fusion), height:renderedWorkflowHeight(editor)}} target={result} active={selectedIds.includes(result.id) || selectedIds.includes(`${editor.id}:fusion`) || !!sourcesByEditor.get(editor.id)?.some(source => selectedIds.includes(source.id))} />;
     })}
     {images.filter(result => !result.nodeOnly && result.sourceImageId).map(result => {
-      const source = images.find(item => !item.nodeOnly && item.id === result.sourceImageId);
-      return source ? <ImageConnection zoom={view.zoom} key={`cutout:${result.id}`} image={source} target={result} active={selectedIds.includes(source.id) || selectedIds.includes(result.id)} /> : null;
+      const source = imagesById.get(result.sourceImageId!);
+      return source && !source.nodeOnly ? <ImageConnection key={`cutout:${result.id}`} image={source} target={result} active={selectedIds.includes(source.id) || selectedIds.includes(result.id)} /> : null;
     })}
     {images.filter(n => !n.nodeOnly).map(n => <div key={n.id} data-image data-canvas-id={n.id} className={`canvas-image ${(canvasReference ? canvasReference.ids.includes(n.id) : selectedIds.includes(n.id)) ? 'selected' : ''}`} style={{ left: n.x, top: n.y, width: n.width, height: n.height, opacity: canvasReference && !referenceCandidateIds.has(n.id) ? .35 : undefined, zIndex: foregroundIds.has(n.id) ? 3 : raisedIds.has(n.id) ? 2 : undefined } as React.CSSProperties}
       tabIndex={canvasReference && !referenceCandidateIds.has(n.id) ? -1 : 0} role="button" aria-label={`${t.image}: ${canvasMediaDisplayName(n.name)}`} aria-disabled={!!canvasReference && !referenceCandidateIds.has(n.id)} aria-pressed={canvasReference ? canvasReference.ids.includes(n.id) : selectedIds.includes(n.id)}
@@ -1183,7 +1193,7 @@ export default function App() {
         : <ProgressiveImage src={n.url} alt={canvasMediaDisplayName(n.name)} width={n.width} height={n.height} fit="contain" onLoad={n.referencePendingDimensions ? (width, height) => sceneEvents.finishReferenceDimensions(n.id, n.url, width, height) : undefined} />}
     </div>)}
     {images.filter(n => n.fusion).map(n => {
-      const sources = workflowSources(images, n), source = workflowMainSource(images, n);
+      const sources = sourcesByEditor.get(n.id) ?? [], source = workflowMainSource(images, n, imagesById);
       const editorImage = source && !isMultiInputWorkflow(n.fusion) ? {...source, id: n.id, fusion: n.fusion, nodeOnly: false}
         : n.fusion?.kind === 'batch' ? { ...n, fusion: { ...n.fusion, mainImages: batchMainImages(n.fusion).map(main => {
           const current = sources.find(image => image.id === main.sourceImageId);
@@ -1193,7 +1203,7 @@ export default function App() {
           return current ? { ...reference, name: current.name, url: current.url } : reference;
         }) } } : n;
       return <div key={`${n.id}:fusion`}>
-      {sources.map(input => <ImageConnection key={input.id} zoom={view.zoom} image={input} target={{...fusionPosition(n),id:`${n.id}:fusion`,width:workflowWidth(n.fusion),height:renderedWorkflowHeight(n)}} active={selectedIds.includes(input.id) || selectedIds.includes(`${n.id}:fusion`)} />)}
+      {sources.map(input => <ImageConnection key={input.id} image={input} target={{...fusionPosition(n),id:`${n.id}:fusion`,width:workflowWidth(n.fusion),height:renderedWorkflowHeight(n)}} active={selectedIds.includes(input.id) || selectedIds.includes(`${n.id}:fusion`)} />)}
       <div className="fusion-position" data-workflow-kind={n.fusion?.kind} data-fusion-id={n.id} data-selected={selectedIds.includes(`${n.id}:fusion`)} tabIndex={0} role="group" aria-label={`${workflowFilenameTitle(n.fusion?.kind ?? 'fusion')} · ${canvasMediaDisplayName(n.name)}`}
         style={{ left: fusionPosition(n).x, top: fusionPosition(n).y, width: workflowWidth(n.fusion), height: renderedWorkflowHeight(n), zIndex: foregroundIds.has(`${n.id}:fusion`) ? 3 : raisedIds.has(n.id) ? 2 : undefined } as React.CSSProperties}
         onFocus={e => { if (e.target === e.currentTarget && document.documentElement.dataset.focusNavigation === 'keyboard' && !canvasReference && !selectedRef.current.includes(`${n.id}:fusion`)) setSelectedIds([`${n.id}:fusion`]); }}
@@ -1224,7 +1234,15 @@ export default function App() {
           : <FusionNode image={editorImage} locale={locale} onHeightChange={measureWorkflowHeight} onAddMain={() => setMainTarget(n.id)} onChange={patch => sceneEvents.updateFusion(n.id, patch)} onReference={source => sceneEvents.openImagePicker(n.id, source)} onEditGuide={reference => { void sceneEvents.openReferenceGuide(n.id, reference); }} onGenerate={() => sceneEvents.generateDemo(n.id)} />}
       </div>
     </div>;})}
-  </>, [images, selectedIds, canvasReference, referenceCandidateIds, foregroundIds, raisedIds, locale, t, view.zoom, sceneEvents, renderedWorkflowHeight, measureWorkflowHeight, preparingGridIds]);
+  </>, [images, imagesById, sourcesByEditor, selectedIds, canvasReference, referenceCandidateIds, foregroundIds, raisedIds, locale, t, sceneEvents, renderedWorkflowHeight, measureWorkflowHeight, preparingGridIds]);
+
+  // Preserve each workspace's state without rerendering hidden workspaces on
+  // every movement of the fusion canvas camera or its nodes.
+  const secondaryWorkspaces = useMemo(() => <>
+    <AiTryOnPage active={page === 'tryon'} locale={locale} uploads={uploads} onUpload={rememberUpload} />
+    <VideoWorkspace active={page === 'video'} locale={locale} onBack={() => { window.location.hash = '#/canvas'; }} />
+    <DesignWorkspace active={page === 'design'} locale={locale} theme={resolvedTheme} />
+  </>, [page, locale, uploads, rememberUpload, resolvedTheme]);
 
   return <PromptLibraryProvider uploads={uploads} onUpload={rememberUpload} locale={locale}><div className="app-shell" data-library="Lightchain SaaS v5.1 libraries Beta" data-node-id="12:3127">
     <header className="topbar flex items-center justify-between gap-2 px-6" data-node-id="12:3148">
@@ -1396,9 +1414,7 @@ export default function App() {
       {reading && !modal && <div className="canvas-message" role="status">{t.reading}</div>}
     </main>
 
-    <AiTryOnPage active={page === 'tryon'} locale={locale} uploads={uploads} onUpload={rememberUpload} />
-    <VideoWorkspace active={page === 'video'} locale={locale} onBack={() => { window.location.hash = '#/canvas'; }} />
-    <DesignWorkspace active={page === 'design'} locale={locale} theme={resolvedTheme} />
+    {secondaryWorkspaces}
 
     <CanvasContextMenu point={canvasMenu} canPaste={!!canvasClipboard.current} locale={locale} onClose={closeCanvasMenu}
       items={[{ id: 'quick', label: materialWorkflowTitle('quick', locale), icon: <VideoIcon name="contextQuick" size={20} />, onSelect: addQuickImageFromMenu }]}
